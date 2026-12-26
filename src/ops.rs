@@ -80,6 +80,16 @@ pub fn export(
     })
 }
 
+/// Lit un patch sur la pédale, sans écrire de fichier.
+pub fn read(slot: u8) -> Result<Patch> {
+    let mut dev = Device::open()?;
+    let names = dev.names()?;
+    keeping_selection(&mut dev, |dev| {
+        dev.select(slot)?;
+        Patch::decode(slot, &names[slot as usize], &dev.body()?)
+    })
+}
+
 /// Tous les fichiers sont validés avant la première écriture. Chaque patch de la
 /// pédale est sauvegardé dans `dir/sauvegardes/<date>` avant d'être écrasé.
 pub fn import(

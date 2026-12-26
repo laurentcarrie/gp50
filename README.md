@@ -20,11 +20,16 @@ The program's messages and the YAML keys are in French.
 | Key | Action |
 |---|---|
 | ↑ ↓ PgUp PgDn | select a patch |
+| Enter | show the modules of the patch, with on/off and footswitch |
 | `e` / `E` | export the patch / all 100 |
 | `i` / `I` | import the patch / every file present |
 | `r` | reload from the pedal |
 | Esc | stop after the current patch |
 | `q` | quit |
+
+The module screen reads the local `NN.yml` file if it exists, otherwise the pedal. Press `p` there to
+read the pedal, and Esc to go back. Reading the pedal switches patches for a moment, so unsaved
+changes on the pedal are lost.
 
 Press `o` or `y` to confirm when asked, any other key to cancel.
 
