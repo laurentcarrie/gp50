@@ -11,6 +11,8 @@ use crate::device::Device;
 use crate::git;
 use crate::patch::{Patch, name_to_string};
 
+const WRITE_ATTEMPTS: u32 = 3;
+
 pub enum Event {
     Status(String),
     /// Résultat d'une comparaison : le patch de la pédale est-il celui du fichier ?
@@ -212,14 +214,28 @@ pub fn import(
                 progress(Event::Compared { slot, same: true });
                 continue;
             }
-            dev.write_patch(slot, name, body)?;
-
-            // Changer de patch force la pédale à relire l'emplacement écrit.
-            dev.select((slot + 1) % 100)?;
-            dev.select(slot)?;
-            if dev.body()? != *body || dev.names()?[slot as usize] != *name {
+            // Une trame se perd parfois et la pédale ignore alors l'écriture :
+            // on relit, et on recommence si besoin.
+            let mut written = false;
+            for attempt in 1..=WRITE_ATTEMPTS {
+                if attempt > 1 {
+                    progress(Event::Status(format!(
+                        "Patch {slot:02} : nouvel essai d'écriture ({attempt}/{WRITE_ATTEMPTS})"
+                    )));
+                }
+                dev.write_patch(slot, name, body)?;
+                // Changer de patch force la pédale à relire l'emplacement écrit.
+                dev.select((slot + 1) % 100)?;
+                dev.select(slot)?;
+                written = dev.body()? == *body && dev.names()?[slot as usize] == *name;
+                if written {
+                    break;
+                }
+            }
+            if !written {
                 bail!(
-                    "patch {slot:02} : la relecture diffère du fichier. Ancienne version dans {}",
+                    "patch {slot:02} : la relecture diffère du fichier après {WRITE_ATTEMPTS} essais. \
+                     Ancienne version dans {}",
                     backup.display()
                 );
             }

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::Result;
 use gp50::device::Device;
 use gp50::git;
+use gp50::library;
 use gp50::ops;
 use gp50::patch::{Patch, name_to_string};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
@@ -34,6 +35,11 @@ enum Message {
 enum Action {
     Export,
     Import,
+}
+
+fn library_name(path: &Path) -> String {
+    path.file_stem()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -60,6 +66,8 @@ struct App {
     confirm: Option<(Action, Vec<u8>)>,
     /// Résultat de la comparaison par patch, avec la date du fichier comparé.
     compared: HashMap<u8, (bool, Option<SystemTime>)>,
+    /// Choix d'un patch nommé à affecter : fichiers, ligne, emplacement.
+    picker: Option<(Vec<PathBuf>, ListState, u8)>,
     /// Patch en cours d'édition.
     editor: Option<Editor>,
     /// Patch actif sur la pédale, inconnu tant qu'elle n'a pas répondu.
@@ -219,6 +227,44 @@ impl App {
         }
     }
 
+    fn pick(&mut self) {
+        match library::list(&self.dir) {
+            Ok(files) if !files.is_empty() => {
+                let slot = self.list.selected().unwrap_or(0).min(99) as u8;
+                let state = ListState::default().with_selected(Some(0));
+                self.picker = Some((files, state, slot));
+            }
+            Ok(_) => self.status = "Aucun patch nommé : lancez « gp50 named »".into(),
+            Err(e) => self.status = format!("Erreur : {e:#} (lancez « gp50 named »)"),
+        }
+    }
+
+    fn picker_key(&mut self, code: KeyCode) {
+        let Some((files, state, slot)) = &mut self.picker else {
+            return;
+        };
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => state.select_previous(),
+            KeyCode::Down | KeyCode::Char('j') => state.select_next(),
+            KeyCode::PageUp => state.scroll_up_by(10),
+            KeyCode::PageDown => state.scroll_down_by(10),
+            KeyCode::Enter => {
+                let at = state.selected().unwrap_or(0).min(files.len() - 1);
+                let slot = *slot;
+                self.status = match library::assign(&files[at], &self.dir, slot) {
+                    Ok(()) => format!(
+                        "{} affecté à {slot:02} dans le fichier ; i pour l'envoyer à la pédale",
+                        library_name(&files[at])
+                    ),
+                    Err(e) => format!("Erreur : {e:#}"),
+                };
+                self.picker = None;
+            }
+            KeyCode::Esc | KeyCode::Backspace | KeyCode::Char('q') => self.picker = None,
+            _ => {}
+        }
+    }
+
     /// Retourne false pour quitter.
     fn key(&mut self, code: KeyCode) -> bool {
         if let Some((action, slots)) = self.confirm.take() {
@@ -227,6 +273,10 @@ impl App {
             } else {
                 self.status = "Annulé".into();
             }
+            return true;
+        }
+        if self.picker.is_some() {
+            self.picker_key(code);
             return true;
         }
         if let Some(editor) = &mut self.editor {
@@ -266,7 +316,11 @@ impl App {
                 self.marks.clear();
                 self.refresh();
             }
-            KeyCode::Char('v') if !self.busy => self.verify((0..100).collect()),
+            KeyCode::Char('v') if !self.busy => {
+                self.verify(vec![self.list.selected().unwrap_or(0).min(99) as u8])
+            }
+            KeyCode::Char('a') if !self.busy => self.pick(),
+            KeyCode::Char('w') if !self.busy => self.verify((0..100).collect()),
             KeyCode::Char('e') if !self.busy => self.request(Action::Export, false),
             KeyCode::Char('E') if !self.busy => self.request(Action::Export, true),
             KeyCode::Char('i') if !self.busy => self.request(Action::Import, false),
@@ -310,6 +364,18 @@ impl App {
             frame.render_widget(Paragraph::new(editor.help()), help_area);
             return;
         }
+        if let Some((files, state, slot)) = &mut self.picker {
+            let title = format!(" Affecter à {slot:02} (remplace {slot:02}.yml) ");
+            let list = List::new(files.iter().map(|f| ListItem::new(library_name(f))))
+                .block(Block::bordered().title(title))
+                .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+            frame.render_stateful_widget(list, list_area, state);
+            frame.render_widget(
+                Paragraph::new("Entrée : affecter  Échap : annuler"),
+                help_area,
+            );
+            return;
+        }
         let items: Vec<ListItem> = (0..100u8)
             .map(|n| {
                 let name = self.names.get(n as usize).map_or("", String::as_str);
@@ -335,7 +401,7 @@ impl App {
         let help = if self.busy {
             "Échap : interrompre   q : interrompre et quitter"
         } else {
-            "Entrée : détail  e/E : export  i/I : import  v : vérifier  r : relire  q : quitter"
+            "Entrée : détail  e/E : export  i/I : import  a : affecter  v/w : vérifier un/tous  r : relire  q : quitter"
         };
         frame.render_widget(Paragraph::new(help), help_area);
     }
@@ -400,6 +466,7 @@ pub fn run(dir: PathBuf) -> Result<()> {
         quitting: false,
         confirm: None,
         editor: None,
+        picker: None,
         compared: HashMap::new(),
         pedal: None,
         marks: git::Marks::new(),

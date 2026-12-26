@@ -7,14 +7,55 @@ use gp50::protocol::NAME_LEN;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, Row, Table, TableState};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::widgets::{Block, Cell, Row, Table, TableState};
 use serde_yaml_ng::Value;
 
 /// Lignes au-dessus des modules : nom, volume, BPM.
 const HEADER_ROWS: usize = 3;
 /// Limites de la pédale : 3 modules par footswitch.
 const PER_FOOTSWITCH: usize = 3;
+
+/// Couleur de chaque module à l'écran de la pédale, comme dans Valeton Suite
+/// (palette relevée par le projet drewmerc302/valeton-gp50).
+fn module_color(module: &str) -> Color {
+    let (r, g, b) = match module {
+        "NR" => (0xd8, 0xd8, 0xd8),
+        "PRE" => (0x93, 0x33, 0xea),
+        "DST" => (0xe0, 0x40, 0x4d),
+        "NS" => (0x7c, 0x3a, 0xed),
+        "AMP" => (0xe0, 0x8a, 0x1e),
+        "CAB" => (0xb0, 0x6a, 0x30),
+        "EQ" => (0xbd, 0x94, 0x55),
+        "MOD" => (0x2f, 0xb3, 0xcc),
+        "DLY" => (0xe0, 0x55, 0x9a),
+        "RVB" => (0x3f, 0x7d, 0xe0),
+        _ => (0x8d, 0x93, 0x9c),
+    };
+    Color::Rgb(r, g, b)
+}
+
+/// Étiquette du module : en couleur s'il est allumé, grisée sinon.
+fn badge(module: &Module) -> Cell<'static> {
+    let label = if module.module == "NS" {
+        "N→S"
+    } else {
+        &module.module
+    };
+    let style = if module.etat == "on" {
+        let text = if module.module == "NR" {
+            Color::Black
+        } else {
+            Color::White
+        };
+        Style::new().fg(text).bg(module_color(&module.module))
+    } else {
+        Style::new()
+            .fg(Color::Rgb(0x9a, 0x9a, 0x9a))
+            .bg(Color::Rgb(0x4a, 0x4a, 0x4a))
+    };
+    Cell::from(format!(" {label:<4} ")).style(style.add_modifier(Modifier::BOLD))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Outcome {
@@ -313,8 +354,6 @@ impl Editor {
             " {:02}  {} — {}{mark} ",
             self.patch.numero, self.patch.nom, self.source
         );
-        let bold =
-            |on: bool| Style::new().add_modifier(if on { Modifier::BOLD } else { Modifier::DIM });
         let (rows, widths, header, selected): (Vec<Row>, Vec<Constraint>, Vec<String>, usize) =
             match self.param {
                 Some(selected) => {
@@ -360,14 +399,18 @@ impl Editor {
                         Row::new(["BPM".to_string(), self.patch.bpm.to_string()]),
                     ];
                     rows.extend(self.patch.modules.iter().map(|m| {
-                        let label = if m.module == "NS" { "N→S" } else { &m.module };
+                        let modifier = if m.etat == "on" {
+                            Modifier::BOLD
+                        } else {
+                            Modifier::DIM
+                        };
+                        let text = Style::new().add_modifier(modifier);
                         Row::new([
-                            label.to_string(),
-                            effect_name(m),
-                            m.etat.clone(),
-                            fs_text(m),
+                            badge(m),
+                            Cell::from(effect_name(m)).style(text),
+                            Cell::from(m.etat.clone()).style(text),
+                            Cell::from(fs_text(m)).style(text),
                         ])
-                        .style(bold(m.etat == "on"))
                     }));
                     (
                         rows,
@@ -384,7 +427,9 @@ impl Editor {
             };
         let table = Table::new(rows, widths)
             .header(Row::new(header).style(Style::new().add_modifier(Modifier::UNDERLINED)))
-            .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
+            // Pas d'inversion vidéo : elle masquerait la couleur des modules.
+            .highlight_symbol("▶ ")
+            .row_highlight_style(Style::new().add_modifier(Modifier::UNDERLINED))
             .block(Block::bordered().title(title));
         let mut state = TableState::new().with_selected(Some(selected));
         frame.render_stateful_widget(table, area, &mut state);

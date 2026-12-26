@@ -23,21 +23,32 @@ The program's messages and the YAML keys are in French.
 | Enter | open the patch editor |
 | `e` / `E` | export the patch / all 100 |
 | `i` / `I` | import the patch / every file present |
-| `v` | compare the files with the pedal |
+| `a` | assign a named patch to the selected slot (writes `NN.yml`, then `i` sends it) |
+| `v` / `w` | compare the selected file / every file with the pedal |
 | `r` | reload from the pedal |
 | Esc | stop after the current patch |
 | `q` | quit |
 
-`v` reads every patch that has a file (about a minute for 100) and colors the list: **green** if the
+`v` reads the selected patch and `w` every patch that has a file (about a minute for 100), then colors the list: **green** if the
 pedal matches the file, **yellow** if it differs or the file is invalid. No color means not compared, or
 the file changed since. Exported and imported patches turn green. Unsaved changes on the pedal are
-lost, and a patch edited on the pedal afterwards is only detected by pressing `v` again.
+lost, and a patch edited on the pedal afterwards is only detected by checking it again.
 
-If the patch directory is tracked by git, `v` also marks the files: `M` modified since the last commit,
+If the patch directory is tracked by git, checking also marks the files: `M` modified since the last commit,
 `?` not committed yet. Git-ignored directories get no mark. The import backups in
 `patches/sauvegardes/` are ignored.
 
 Press `o` or `y` to confirm when asked, any other key to cancel.
+
+## Named patches
+
+```sh
+cargo run --release -- named
+```
+
+copies every patch of `patches/` whose name is not `GP-50` to `named/<name>.yml`, overwriting existing
+files of the same name. When two patches share a name, the lowest number wins and a warning is printed.
+Path separators in a name are replaced by `_`.
 
 ## Patch editor
 
@@ -91,7 +102,7 @@ Each module has:
 
 Importing overwrites patches on the pedal. All files are validated before the first write.
 The current version of each patch is first saved in `patches/sauvegardes/<timestamp>/`, and each
-write is checked by reading the patch back.
+write is checked by reading the patch back, and tried again up to 3 times if it differs.
 
 To restore a saved patch:
 

@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
 use anyhow::{Result, bail};
-use gp50::ops;
+use gp50::{library, ops};
 
 const USAGE: &str = "usage :
   gp50 [-d DOSSIER]                    interface interactive
   gp50 [-d DOSSIER] export [NUMERO]    exporte un patch, ou les 100
   gp50 [-d DOSSIER] import [NUMERO]    importe un patch, ou tous les fichiers présents
+  gp50 [-d DOSSIER] named              range les patches nommés dans named/
 DOSSIER vaut « patches » par défaut.";
 
 fn main() -> Result<()> {
@@ -39,6 +40,25 @@ fn main() -> Result<()> {
     };
     if args.len() > 2 {
         bail!(USAGE);
+    }
+    if command == "named" {
+        let (written, duplicates) = library::collect(&dir)?;
+        println!(
+            "{written} patch(es) écrit(s) dans {}",
+            library::named_dir(&dir).display()
+        );
+        for d in duplicates {
+            let content = if d.differs {
+                "contenu différent"
+            } else {
+                "même contenu"
+            };
+            println!(
+                "Attention : « {} » en {:02} et {:02} ({content}), {:02} conservé",
+                d.name, d.kept, d.ignored, d.kept
+            );
+        }
+        return Ok(());
     }
     let never = AtomicBool::new(false);
     let mut print = |event| {
