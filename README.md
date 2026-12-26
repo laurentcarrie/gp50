@@ -19,19 +19,45 @@ The program's messages and the YAML keys are in French.
 
 | Key | Action |
 |---|---|
-| ↑ ↓ PgUp PgDn | select a patch |
-| Enter | show the modules of the patch, with on/off and footswitch |
+| ↑ ↓ PgUp PgDn | select a patch, on the pedal too (unsaved changes on the pedal are lost) |
+| Enter | open the patch editor |
 | `e` / `E` | export the patch / all 100 |
 | `i` / `I` | import the patch / every file present |
+| `v` | compare the files with the pedal |
 | `r` | reload from the pedal |
 | Esc | stop after the current patch |
 | `q` | quit |
 
-The module screen reads the local `NN.yml` file if it exists, otherwise the pedal. Press `p` there to
-read the pedal, and Esc to go back. Reading the pedal switches patches for a moment, so unsaved
-changes on the pedal are lost.
+`v` reads every patch that has a file (about a minute for 100) and colors the list: **green** if the
+pedal matches the file, **yellow** if it differs or the file is invalid. No color means not compared, or
+the file changed since. Exported and imported patches turn green. Unsaved changes on the pedal are
+lost, and a patch edited on the pedal afterwards is only detected by pressing `v` again.
+
+If the patch directory is tracked by git, `v` also marks the files: `M` modified since the last commit,
+`?` not committed yet. Git-ignored directories get no mark. The import backups in
+`patches/sauvegardes/` are ignored.
 
 Press `o` or `y` to confirm when asked, any other key to cancel.
+
+## Patch editor
+
+The editor opens the local `NN.yml` file if it exists, otherwise it reads the pedal (which switches
+patches for a moment, so unsaved changes on the pedal are lost). Edits stay in memory until saved.
+
+| Key | Action |
+|---|---|
+| ↑ ↓ | select name, volume, BPM or a module |
+| ← → | change the volume, the BPM or the effect of the module (PgUp/PgDn: by 10) |
+| Space | module on/off |
+| `f` | footswitch: off, 1, 2 (3 modules per footswitch at most) |
+| Enter | edit the name, or open the parameters of the module |
+| `s` | save to `NN.yml` |
+| `i` | save, then import to the pedal |
+| `p` | reload from the pedal |
+| Esc | back to the list; the patch is then compared with the pedal and colored |
+
+Changing an effect resets its parameters to their default values. The chain order cannot be changed
+here; edit the order of `modules` in the file.
 
 ## `NN.yml` files
 

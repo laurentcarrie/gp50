@@ -8,7 +8,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail, ensure};
 
 use crate::device::Device;
-use crate::patch::Patch;
+use crate::git;
+use crate::patch::{Patch, name_to_string};
+
+pub enum Event {
+    Status(String),
+    /// Résultat d'une comparaison : le patch de la pédale est-il celui du fichier ?
+    Compared {
+        slot: u8,
+        same: bool,
+    },
+    /// État git des fichiers, `None` si le dossier n'est pas suivi.
+    Git(Option<git::Marks>),
+}
 
 pub fn file_path(dir: &Path, slot: u8) -> PathBuf {
     dir.join(format!("{slot:02}.yml"))
@@ -54,7 +66,7 @@ pub fn export(
     dir: &Path,
     slots: &[u8],
     cancel: &AtomicBool,
-    progress: &mut dyn FnMut(String),
+    progress: &mut dyn FnMut(Event),
 ) -> Result<String> {
     let mut dev = Device::open()?;
     let names = dev.names()?;
@@ -63,14 +75,15 @@ pub fn export(
             if cancel.load(Ordering::Relaxed) {
                 return Ok(format!("Export interrompu après {done} patch(es)"));
             }
-            progress(format!(
+            progress(Event::Status(format!(
                 "Export du patch {slot:02} ({}/{})",
                 done + 1,
                 slots.len()
-            ));
+            )));
             dev.select(slot)?;
             let patch = Patch::decode(slot, &names[slot as usize], &dev.body()?)?;
             save(dir, &patch)?;
+            progress(Event::Compared { slot, same: true });
         }
         Ok(format!(
             "{} patch(es) exporté(s) dans {}",
@@ -90,13 +103,75 @@ pub fn read(slot: u8) -> Result<Patch> {
     })
 }
 
+/// Compare les fichiers présents parmi `slots` avec la pédale, sans rien écrire.
+pub fn verify(
+    dir: &Path,
+    slots: &[u8],
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(Event),
+) -> Result<String> {
+    let slots: Vec<u8> = slots
+        .iter()
+        .copied()
+        .filter(|&n| file_path(dir, n).exists())
+        .collect();
+    ensure!(
+        !slots.is_empty(),
+        "aucun fichier à vérifier dans {}",
+        dir.display()
+    );
+    let marks = git::marks(dir);
+    let unversioned = marks.is_none();
+    progress(Event::Git(marks));
+    let mut dev = Device::open()?;
+    let names = dev.names()?;
+    keeping_selection(&mut dev, |dev| {
+        let (mut different, mut invalid) = (0, Vec::new());
+        for (done, &slot) in slots.iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                return Ok(format!("Vérification interrompue après {done} patch(es)"));
+            }
+            progress(Event::Status(format!(
+                "Vérification du patch {slot:02} ({}/{})",
+                done + 1,
+                slots.len()
+            )));
+            // Un fichier illisible ne doit pas arrêter la vérification.
+            let same = match load(dir, slot).and_then(|p| p.encode()) {
+                Ok((name, body)) => {
+                    dev.select(slot)?;
+                    name_to_string(&name) == name_to_string(&names[slot as usize])
+                        && dev.body()? == body
+                }
+                Err(e) => {
+                    invalid.push(format!("{slot:02} : {e:#}"));
+                    false
+                }
+            };
+            different += usize::from(!same);
+            progress(Event::Compared { slot, same });
+        }
+        let mut report = format!(
+            "{} patch(es) vérifié(s), {different} différent(s)",
+            slots.len()
+        );
+        if unversioned {
+            report += " ; dossier non suivi par git";
+        }
+        if let Some(first) = invalid.first() {
+            report += &format!(" ; {} fichier(s) invalide(s), dont {first}", invalid.len());
+        }
+        Ok(report)
+    })
+}
+
 /// Tous les fichiers sont validés avant la première écriture. Chaque patch de la
 /// pédale est sauvegardé dans `dir/sauvegardes/<date>` avant d'être écrasé.
 pub fn import(
     dir: &Path,
     slots: &[u8],
     cancel: &AtomicBool,
-    progress: &mut dyn FnMut(String),
+    progress: &mut dyn FnMut(Event),
 ) -> Result<String> {
     ensure!(
         !slots.is_empty(),
@@ -123,17 +198,18 @@ pub fn import(
             if cancel.load(Ordering::Relaxed) {
                 return Ok(format!("Import interrompu après {done} patch(es)"));
             }
-            progress(format!(
+            progress(Event::Status(format!(
                 "Import du patch {slot:02} ({}/{})",
                 done + 1,
                 patches.len()
-            ));
+            )));
             let names = dev.names()?;
             dev.select(slot)?;
             let old_name = names[slot as usize];
             let old_body = dev.body()?;
             save(&backup, &Patch::decode(slot, &old_name, &old_body)?)?;
             if old_name == *name && old_body == *body {
+                progress(Event::Compared { slot, same: true });
                 continue;
             }
             dev.write_patch(slot, name, body)?;
@@ -147,6 +223,7 @@ pub fn import(
                     backup.display()
                 );
             }
+            progress(Event::Compared { slot, same: true });
         }
         Ok(format!(
             "{} patch(es) importé(s), sauvegarde dans {}",

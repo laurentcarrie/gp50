@@ -19,6 +19,14 @@ pub struct Param {
     pub slot: usize,
     #[serde(default)]
     pub default: f32,
+    #[serde(default)]
+    pub min: f32,
+    #[serde(default)]
+    pub max: f32,
+    #[serde(default)]
+    pub step: f32,
+    #[serde(default)]
+    pub unit: String,
 }
 
 #[derive(Deserialize)]
@@ -63,4 +71,15 @@ pub fn find(module: usize, name: &str) -> Option<u32> {
         .map(|((_, id), _)| *id);
     let id = ids.next()?;
     ids.next().is_none().then_some(id)
+}
+
+/// Identifiants des effets disponibles pour un module, triés.
+pub fn ids(module: usize) -> Vec<u32> {
+    let mut ids: Vec<u32> = all()
+        .keys()
+        .filter(|(m, _)| *m == module)
+        .map(|&(_, id)| id)
+        .collect();
+    ids.sort_unstable();
+    ids
 }

@@ -1,3 +1,4 @@
+mod editor;
 mod ui;
 
 use std::path::PathBuf;
@@ -40,7 +41,11 @@ fn main() -> Result<()> {
         bail!(USAGE);
     }
     let never = AtomicBool::new(false);
-    let mut print = |line: String| println!("{line}");
+    let mut print = |event| {
+        if let ops::Event::Status(line) = event {
+            println!("{line}");
+        }
+    };
     let done = match command.as_str() {
         "export" => {
             let slots: Vec<u8> = slot.map_or_else(|| (0..100).collect(), |n| vec![n]);

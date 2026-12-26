@@ -1,25 +1,31 @@
 //! Interface ratatui. Les échanges MIDI tournent dans un fil séparé.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Result;
 use gp50::device::Device;
+use gp50::git;
 use gp50::ops;
-use gp50::patch::{Module, Patch, name_to_string};
+use gp50::patch::{Patch, name_to_string};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Row, Table, Wrap};
+use ratatui::layout::{Constraint, Layout};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
+
+use crate::editor::{Editor, Outcome};
 
 enum Message {
     Names(Vec<String>, u8),
     Progress(String),
+    Compared(u8, bool),
+    Git(Option<git::Marks>),
     Finished(String),
     Detail(Box<Patch>),
 }
@@ -30,6 +36,20 @@ enum Action {
     Import,
 }
 
+fn modified(path: &Path) -> Option<SystemTime> {
+    path.metadata().and_then(|m| m.modified()).ok()
+}
+
+fn forward(tx: &Sender<Message>) -> impl FnMut(ops::Event) {
+    move |event| {
+        let _ = tx.send(match event {
+            ops::Event::Status(line) => Message::Progress(line),
+            ops::Event::Compared { slot, same } => Message::Compared(slot, same),
+            ops::Event::Git(marks) => Message::Git(marks),
+        });
+    }
+}
+
 struct App {
     dir: PathBuf,
     names: Vec<String>,
@@ -38,8 +58,16 @@ struct App {
     busy: bool,
     quitting: bool,
     confirm: Option<(Action, Vec<u8>)>,
-    /// Patch affiché en détail, avec son origine.
-    detail: Option<(Box<Patch>, String)>,
+    /// Résultat de la comparaison par patch, avec la date du fichier comparé.
+    compared: HashMap<u8, (bool, Option<SystemTime>)>,
+    /// Patch en cours d'édition.
+    editor: Option<Editor>,
+    /// Patch actif sur la pédale, inconnu tant qu'elle n'a pas répondu.
+    pedal: Option<u8>,
+    /// État git des fichiers à la dernière vérification.
+    marks: git::Marks,
+    /// Dernier déplacement dans la liste.
+    moved: Instant,
     cancel: Arc<AtomicBool>,
     tx: Sender<Message>,
     rx: Receiver<Message>,
@@ -72,9 +100,7 @@ impl App {
     fn start(&mut self, action: Action, slots: Vec<u8>) {
         let dir = self.dir.clone();
         self.spawn(move |tx, cancel| {
-            let mut progress = |line| {
-                let _ = tx.send(Message::Progress(line));
-            };
+            let mut progress = forward(tx);
             let done = match action {
                 Action::Export => ops::export(&dir, &slots, cancel, &mut progress),
                 Action::Import => ops::import(&dir, &slots, cancel, &mut progress),
@@ -89,15 +115,33 @@ impl App {
         });
     }
 
+    fn verify(&mut self, slots: Vec<u8>) {
+        for slot in &slots {
+            self.compared.remove(slot);
+        }
+        let dir = self.dir.clone();
+        self.status = "Vérification…".into();
+        self.spawn(move |tx, cancel| ops::verify(&dir, &slots, cancel, &mut forward(tx)));
+    }
+
+    /// Vert : pédale identique au fichier, jaune : différente. Pas de couleur
+    /// si le patch n'a pas été comparé ou si le fichier a changé depuis.
+    fn color(&self, slot: u8) -> Style {
+        match self.compared.get(&slot) {
+            Some(&(same, date)) if date == modified(&ops::file_path(&self.dir, slot)) => {
+                Style::new().fg(if same { Color::Green } else { Color::Yellow })
+            }
+            _ => Style::new(),
+        }
+    }
+
     /// Ouvre le détail : depuis le fichier s'il existe, sinon depuis la pédale.
     fn show(&mut self) {
         let slot = self.list.selected().unwrap_or(0) as u8;
         let path = ops::file_path(&self.dir, slot);
         if path.exists() {
             match ops::load(&self.dir, slot) {
-                Ok(patch) => {
-                    self.detail = Some((Box::new(patch), format!("fichier {}", path.display())))
-                }
+                Ok(patch) => self.editor = Some(Editor::new(Box::new(patch), "fichier".into())),
                 Err(e) => self.status = format!("Erreur : {e:#}"),
             }
         } else if !self.busy {
@@ -111,6 +155,28 @@ impl App {
             let _ = tx.send(Message::Detail(Box::new(ops::read(slot)?)));
             Ok(format!("Patch {slot:02} lu sur la pédale"))
         });
+    }
+
+    /// Enregistre le patch édité ; `import` demande ensuite à l'envoyer.
+    fn save(&mut self, import: bool) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let slot = editor.patch.numero;
+        let result = editor
+            .patch
+            .encode()
+            .and_then(|_| ops::save(&self.dir, &editor.patch));
+        match result {
+            Ok(()) => {
+                editor.saved("fichier".into());
+                self.status = format!("Enregistré : {}", ops::file_path(&self.dir, slot).display());
+                if import && !self.busy {
+                    self.confirm = Some((Action::Import, vec![slot]));
+                }
+            }
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
     }
 
     /// Demande confirmation avant d'écraser un fichier ou un patch.
@@ -136,6 +202,23 @@ impl App {
         }
     }
 
+    /// Sélectionne sur la pédale le patch choisi dans la liste, une fois le
+    /// curseur arrêté, pour ne pas la saturer pendant le défilement.
+    fn follow_cursor(&mut self) {
+        let slot = self.list.selected().unwrap_or(0).min(99) as u8;
+        let settled = self.moved.elapsed() >= Duration::from_millis(250);
+        if self.busy || !settled || self.pedal.is_none_or(|current| current == slot) {
+            return;
+        }
+        match Device::open().and_then(|mut dev| dev.request_select(slot)) {
+            Ok(()) => self.pedal = Some(slot),
+            Err(e) => {
+                self.pedal = None;
+                self.status = format!("Erreur : {e:#}");
+            }
+        }
+    }
+
     /// Retourne false pour quitter.
     fn key(&mut self, code: KeyCode) -> bool {
         if let Some((action, slots)) = self.confirm.take() {
@@ -146,13 +229,21 @@ impl App {
             }
             return true;
         }
-        if let Some((patch, _)) = &self.detail {
-            let slot = patch.numero;
-            match code {
-                KeyCode::Esc | KeyCode::Enter | KeyCode::Backspace => self.detail = None,
-                KeyCode::Char('p') if !self.busy => self.read_from_pedal(slot),
-                KeyCode::Char('q') if !self.busy => return false,
-                _ => {}
+        if let Some(editor) = &mut self.editor {
+            let slot = editor.patch.numero;
+            match editor.key(code) {
+                Outcome::Stay => {}
+                Outcome::Close => {
+                    self.editor = None;
+                    // Recolorer le patch qu'on vient de quitter.
+                    if !self.busy && ops::file_path(&self.dir, slot).exists() {
+                        self.verify(vec![slot]);
+                    }
+                }
+                Outcome::Quit => return self.busy,
+                Outcome::Reload if !self.busy => self.read_from_pedal(slot),
+                Outcome::Reload => {}
+                Outcome::Save { import } => self.save(import),
             }
             return true;
         }
@@ -170,7 +261,12 @@ impl App {
                 self.quitting = code == KeyCode::Char('q');
             }
             KeyCode::Char('q') => return false,
-            KeyCode::Char('r') if !self.busy => self.refresh(),
+            KeyCode::Char('r') if !self.busy => {
+                self.compared.clear();
+                self.marks.clear();
+                self.refresh();
+            }
+            KeyCode::Char('v') if !self.busy => self.verify((0..100).collect()),
             KeyCode::Char('e') if !self.busy => self.request(Action::Export, false),
             KeyCode::Char('E') if !self.busy => self.request(Action::Export, true),
             KeyCode::Char('i') if !self.busy => self.request(Action::Import, false),
@@ -187,14 +283,31 @@ impl App {
             Constraint::Length(1),
         ])
         .areas(frame.area());
-        if let Some((patch, source)) = &self.detail {
-            draw_detail(frame, patch, source, list_area);
-            frame.render_widget(
-                Paragraph::new(self.status.as_str()).block(Block::bordered()),
-                status_area,
-            );
-            let help = "Échap : retour à la liste   p : relire sur la pédale   q : quitter";
-            frame.render_widget(Paragraph::new(help), help_area);
+        let status = match &self.confirm {
+            Some((Action::Export, slots)) => format!(
+                "Exporter {} patch(es) en remplaçant les fichiers existants ? (o/n)",
+                slots.len()
+            ),
+            Some((Action::Import, slots)) => format!(
+                "Écraser {} patch(es) sur la pédale ? Les modifications non enregistrées seront perdues. (o/n)",
+                slots.len()
+            ),
+            None => self
+                .editor
+                .as_ref()
+                .and_then(Editor::prompt)
+                .unwrap_or(&self.status)
+                .to_string(),
+        };
+        frame.render_widget(
+            Paragraph::new(status)
+                .wrap(Wrap { trim: true })
+                .block(Block::bordered()),
+            status_area,
+        );
+        if let Some(editor) = &self.editor {
+            editor.draw(frame, list_area);
+            frame.render_widget(Paragraph::new(editor.help()), help_area);
             return;
         }
         let items: Vec<ListItem> = (0..100u8)
@@ -205,7 +318,8 @@ impl App {
                 } else {
                     ""
                 };
-                ListItem::new(format!("{n:02}  {name:<16}  {file}"))
+                let mark = self.marks.get(&n).copied().unwrap_or(' ');
+                ListItem::new(format!("{n:02}  {name:<16}  {file:<3} {mark}")).style(self.color(n))
             })
             .collect();
         let title = format!(
@@ -218,29 +332,10 @@ impl App {
             .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
         frame.render_stateful_widget(list, list_area, &mut self.list);
 
-        let status = match &self.confirm {
-            Some((Action::Export, slots)) => {
-                format!(
-                    "Exporter {} patch(es) en remplaçant les fichiers existants ? (o/n)",
-                    slots.len()
-                )
-            }
-            Some((Action::Import, slots)) => format!(
-                "Écraser {} patch(es) sur la pédale ? Les modifications non enregistrées seront perdues. (o/n)",
-                slots.len()
-            ),
-            None => self.status.clone(),
-        };
-        frame.render_widget(
-            Paragraph::new(status)
-                .wrap(Wrap { trim: true })
-                .block(Block::bordered()),
-            status_area,
-        );
         let help = if self.busy {
             "Échap : interrompre   q : interrompre et quitter"
         } else {
-            "Entrée : détail   e/E : exporter (un/tous)   i/I : importer (un/tous)   r : relire   q : quitter"
+            "Entrée : détail  e/E : export  i/I : import  v : vérifier  r : relire  q : quitter"
         };
         frame.render_widget(Paragraph::new(help), help_area);
     }
@@ -253,8 +348,19 @@ impl App {
                     Message::Names(names, current) => {
                         self.names = names;
                         self.list.select(Some(current as usize));
+                        self.pedal = Some(current);
                     }
-                    Message::Detail(patch) => self.detail = Some((patch, "pédale".into())),
+                    Message::Detail(patch) => {
+                        // Ne pas écraser des modifications en cours.
+                        if !self.editor.as_ref().is_some_and(|e| e.dirty) {
+                            self.editor = Some(Editor::new(patch, "pédale".into()));
+                        }
+                    }
+                    Message::Compared(slot, same) => {
+                        let date = modified(&ops::file_path(&self.dir, slot));
+                        self.compared.insert(slot, (same, date));
+                    }
+                    Message::Git(marks) => self.marks = marks.unwrap_or_default(),
                     Message::Progress(line) => self.status = line,
                     Message::Finished(text) => {
                         self.status = text;
@@ -265,59 +371,22 @@ impl App {
                     }
                 }
             }
+            self.follow_cursor();
             terminal.draw(|frame| self.draw(frame))?;
             if event::poll(Duration::from_millis(100))?
                 && let Event::Key(key) = event::read()?
                 && key.kind == KeyEventKind::Press
-                && !self.key(key.code)
             {
-                return Ok(());
+                let before = self.list.selected();
+                if !self.key(key.code) {
+                    return Ok(());
+                }
+                if self.list.selected() != before {
+                    self.moved = Instant::now();
+                }
             }
         }
     }
-}
-
-/// Nom de l'effet ; les captures N→S n'ont pas de nom, seulement un emplacement.
-fn effect_name(module: &Module) -> String {
-    match module.effet.strip_prefix("0x0F") {
-        Some(slot) if module.module == "NS" => match u32::from_str_radix(slot, 16) {
-            Ok(n) => format!("SnapTone, emplacement {n}"),
-            Err(_) => module.effet.clone(),
-        },
-        _ => module.effet.clone(),
-    }
-}
-
-/// Liste des modules dans l'ordre de la chaîne.
-fn draw_detail(frame: &mut Frame, patch: &Patch, source: &str, area: Rect) {
-    let rows = patch.modules.iter().map(|m| {
-        let fs = match (m.fs.as_u64(), m.fs.as_str()) {
-            (Some(n), _) => n.to_string(),
-            (_, other) => other.unwrap_or("?").to_string(),
-        };
-        let label = if m.module == "NS" { "N→S" } else { &m.module };
-        let style = if m.etat == "on" {
-            Modifier::BOLD
-        } else {
-            Modifier::DIM
-        };
-        Row::new([label.to_string(), effect_name(m), m.etat.clone(), fs])
-            .style(Style::new().add_modifier(style))
-    });
-    let widths = [
-        Constraint::Length(6),
-        Constraint::Min(16),
-        Constraint::Length(5),
-        Constraint::Length(4),
-    ];
-    let title = format!(" {:02}  {} — {source} ", patch.numero, patch.nom);
-    let table = Table::new(rows, widths)
-        .header(
-            Row::new(["Module", "Effet", "État", "FS"])
-                .style(Style::new().add_modifier(Modifier::UNDERLINED)),
-        )
-        .block(Block::bordered().title(title));
-    frame.render_widget(table, area);
 }
 
 pub fn run(dir: PathBuf) -> Result<()> {
@@ -330,7 +399,11 @@ pub fn run(dir: PathBuf) -> Result<()> {
         busy: false,
         quitting: false,
         confirm: None,
-        detail: None,
+        editor: None,
+        compared: HashMap::new(),
+        pedal: None,
+        marks: git::Marks::new(),
+        moved: Instant::now(),
         cancel: Arc::new(AtomicBool::new(false)),
         tx,
         rx,

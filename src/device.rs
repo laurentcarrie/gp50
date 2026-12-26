@@ -130,10 +130,16 @@ impl Device {
         Ok(names)
     }
 
+    /// Demande à la pédale de changer de patch, sans attendre.
+    pub fn request_select(&mut self, slot: u8) -> Result<()> {
+        self.output.send(&[0xB0, 0x00, slot])?;
+        Ok(())
+    }
+
     /// Change le patch actif et vérifie que la pédale a suivi.
     pub fn select(&mut self, slot: u8) -> Result<()> {
         for attempt in 1..=3 {
-            self.output.send(&[0xB0, 0x00, slot])?;
+            self.request_select(slot)?;
             sleep(Duration::from_millis(300 * attempt));
             if self.current_patch()? == slot {
                 return Ok(());
