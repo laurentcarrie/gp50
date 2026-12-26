@@ -10,8 +10,8 @@ modules:
   reglages:
     THRE: 20
 - module: PRE
-  etat: off
-  fs: off
+  etat: on
+  fs: 1
   effet: COMP
   reglages:
     Sustain: 20
