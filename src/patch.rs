@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_yaml_ng::Value;
 
 use crate::catalog;
-use crate::protocol::{BODY_LEN, NAME_LEN, SLOTS};
+use crate::protocol::{BODY_LEN, NAME_LEN, NAME_MAX_CHARS, SLOTS};
 
 /// Noms des modules, dans l'ordre de stockage de la pédale.
 pub const MODULES: [&str; 10] = [
@@ -131,8 +131,8 @@ impl Patch {
 
         let mut name = [0; NAME_LEN];
         ensure!(
-            self.nom.chars().count() <= NAME_LEN,
-            "nom de plus de {NAME_LEN} caractères"
+            self.nom.chars().count() <= NAME_MAX_CHARS,
+            "nom de plus de {NAME_MAX_CHARS} caractères"
         );
         for (dst, c) in name.iter_mut().zip(self.nom.chars()) {
             *dst =

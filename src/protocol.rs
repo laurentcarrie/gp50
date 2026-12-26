@@ -3,6 +3,8 @@
 
 pub const BODY_LEN: usize = 511;
 pub const NAME_LEN: usize = 16;
+/// La trame réserve 16 octets, mais la pédale n'affiche que 10 caractères.
+pub const NAME_MAX_CHARS: usize = 10;
 pub const SLOTS: u8 = 100;
 
 pub const SEL_NAMES: u8 = 0x40;

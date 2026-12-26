@@ -18,7 +18,8 @@ fn yaml_round_trip_is_lossless() {
         include_bytes!("fixtures/39.bin"),
     ] {
         let body = fixture(data);
-        let name = [b'x'; NAME_LEN];
+        let mut name = [0; NAME_LEN];
+        name[..10].fill(b'x');
         let yaml = serde_yaml_ng::to_string(&Patch::decode(7, &name, &body).unwrap()).unwrap();
         let patch: Patch = serde_yaml_ng::from_str(&yaml).unwrap();
         assert_eq!(patch.encode().unwrap(), (name, body));

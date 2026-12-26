@@ -1,9 +1,12 @@
 //! Écran d'édition d'un patch. Les modifications restent en mémoire jusqu'à
 //! l'enregistrement dans le fichier YAML.
 
+use std::path::{Path, PathBuf};
+
 use gp50::catalog;
+use gp50::library;
 use gp50::patch::{MODULES, Module, Patch};
-use gp50::protocol::NAME_LEN;
+use gp50::protocol::NAME_MAX_CHARS;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Rect};
@@ -36,7 +39,7 @@ fn module_color(module: &str) -> Color {
 }
 
 /// Étiquette du module : en couleur s'il est allumé, grisée sinon.
-fn badge(module: &Module) -> Cell<'static> {
+fn badge(module: &Module, starred: bool) -> Cell<'static> {
     let label = if module.module == "NS" {
         "N→S"
     } else {
@@ -54,7 +57,35 @@ fn badge(module: &Module) -> Cell<'static> {
             .fg(Color::Rgb(0x9a, 0x9a, 0x9a))
             .bg(Color::Rgb(0x4a, 0x4a, 0x4a))
     };
-    Cell::from(format!(" {label:<4} ")).style(style.add_modifier(Modifier::BOLD))
+    let star = if starred { "*" } else { "" };
+    Cell::from(format!(" {:<4} ", format!("{label}{star}")))
+        .style(style.add_modifier(Modifier::BOLD))
+}
+
+/// `value`, suivie de celle du patch nommé entre parenthèses si elle diffère.
+fn with_named(value: String, named: Option<String>) -> String {
+    match named {
+        Some(other) if other != value => format!("{value} ({other})"),
+        _ => value,
+    }
+}
+
+/// Valeur d'un réglage, ou celle par défaut de l'effet s'il est absent.
+fn value_of(module: &Module, p: &catalog::Param) -> f64 {
+    let value = module
+        .reglages
+        .get(p.name.as_str())
+        .and_then(Value::as_f64)
+        .unwrap_or_else(|| f64::from(p.default));
+    (value * 1000.0).round() / 1000.0
+}
+
+/// L'effet ou l'un de ses réglages diffère du patch nommé.
+fn settings_differ(module: &Module, named: &Module) -> bool {
+    effect_id(module) != effect_id(named)
+        || params(module)
+            .iter()
+            .any(|p| value_of(module, p) != value_of(named, p))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,11 +99,16 @@ pub enum Outcome {
 
 pub struct Editor {
     pub patch: Box<Patch>,
+    /// `named/<nom>.yml`, pour signaler les écarts.
+    named: Option<Patch>,
+    dir: PathBuf,
     pub source: String,
     pub dirty: bool,
     row: usize,
     /// Ligne choisie dans l'écran des réglages du module courant.
     param: Option<usize>,
+    /// Ligne choisie dans la liste des effets du module courant.
+    choice: Option<usize>,
     /// Nom en cours de saisie.
     input: Option<String>,
     /// Action en attente de l'abandon des modifications.
@@ -124,13 +160,16 @@ fn fs_text(module: &Module) -> String {
 }
 
 impl Editor {
-    pub fn new(patch: Box<Patch>, source: String) -> Self {
+    pub fn new(patch: Box<Patch>, source: String, dir: &Path) -> Self {
         Self {
+            named: library::load_named(dir, &patch.nom),
+            dir: dir.to_path_buf(),
             patch,
             source,
             dirty: false,
             row: HEADER_ROWS,
             param: None,
+            choice: None,
             input: None,
             discard: None,
             message: None,
@@ -140,6 +179,7 @@ impl Editor {
     pub fn saved(&mut self, source: String) {
         self.dirty = false;
         self.source = source;
+        self.named = library::load_named(&self.dir, &self.patch.nom);
     }
 
     pub fn key(&mut self, code: KeyCode) -> Outcome {
@@ -156,6 +196,10 @@ impl Editor {
             return Outcome::Stay;
         }
         match code {
+            _ if self.choice.is_some() => {
+                self.choice_key(code);
+                Outcome::Stay
+            }
             KeyCode::Char('s') => Outcome::Save { import: false },
             KeyCode::Char('i') => Outcome::Save { import: true },
             KeyCode::Char('p') => self.leave(Outcome::Reload),
@@ -179,7 +223,9 @@ impl Editor {
     fn type_name(&mut self, code: KeyCode) {
         let Some(input) = &mut self.input else { return };
         match code {
-            KeyCode::Char(c) if input.chars().count() < NAME_LEN && u8::try_from(c).is_ok() => {
+            KeyCode::Char(c)
+                if input.chars().count() < NAME_MAX_CHARS && u8::try_from(c).is_ok() =>
+            {
                 input.push(c)
             }
             KeyCode::Backspace => {
@@ -189,6 +235,7 @@ impl Editor {
                 let name = self.input.take().unwrap_or_default();
                 self.dirty |= name != self.patch.nom;
                 self.patch.nom = name;
+                self.named = library::load_named(&self.dir, &self.patch.nom);
             }
             KeyCode::Esc => self.input = None,
             _ => {}
@@ -206,6 +253,7 @@ impl Editor {
             KeyCode::PageUp => self.change(10),
             KeyCode::Char(' ') => self.toggle(),
             KeyCode::Char('f') => self.cycle_footswitch(),
+            KeyCode::Char('l') => self.open_choices(),
             KeyCode::Enter if self.row == 0 => self.input = Some(self.patch.nom.clone()),
             KeyCode::Enter if self.row >= HEADER_ROWS => {
                 if params(&self.patch.modules[self.row - HEADER_ROWS]).is_empty() {
@@ -235,6 +283,56 @@ impl Editor {
         Outcome::Stay
     }
 
+    fn open_choices(&mut self) {
+        let Some(i) = self.row.checked_sub(HEADER_ROWS) else {
+            self.message = Some("Placez-vous sur un module pour voir ses effets".into());
+            return;
+        };
+        let module = &self.patch.modules[i];
+        if let Some((m, id)) = effect_id(module) {
+            let ids = catalog::ids(m);
+            self.choice = Some(ids.iter().position(|&other| other == id).unwrap_or(0));
+        }
+    }
+
+    fn choice_key(&mut self, code: KeyCode) {
+        let Some(at) = self.choice else { return };
+        let index = self.row - HEADER_ROWS;
+        let Some(m) = module_index(&self.patch.modules[index]) else {
+            return;
+        };
+        let ids = catalog::ids(m);
+        let last = ids.len().saturating_sub(1);
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => self.choice = Some(at.saturating_sub(1)),
+            KeyCode::Down | KeyCode::Char('j') => self.choice = Some((at + 1).min(last)),
+            KeyCode::PageUp => self.choice = Some(at.saturating_sub(10)),
+            KeyCode::PageDown => self.choice = Some((at + 10).min(last)),
+            KeyCode::Home => self.choice = Some(0),
+            KeyCode::End => self.choice = Some(last),
+            KeyCode::Enter => {
+                // Reprendre l'effet courant ne doit pas effacer ses réglages.
+                if effect_id(&self.patch.modules[index]) != Some((m, ids[at])) {
+                    self.set_effect(index, m, ids[at]);
+                }
+                self.choice = None;
+            }
+            KeyCode::Esc | KeyCode::Backspace | KeyCode::Char('q') => self.choice = None,
+            _ => {}
+        }
+    }
+
+    fn set_effect(&mut self, index: usize, m: usize, id: u32) {
+        let module = &mut self.patch.modules[index];
+        module.effet = catalog::label(m, id);
+        // Un nouvel effet repart de ses valeurs par défaut.
+        module.reglages = params(module)
+            .iter()
+            .map(|p| (p.name.as_str().into(), number(f64::from(p.default))))
+            .collect();
+        self.dirty = true;
+    }
+
     /// Volume, BPM ou effet de la ligne choisie.
     fn change(&mut self, delta: i32) {
         match self.row {
@@ -254,7 +352,7 @@ impl Editor {
     }
 
     fn change_effect(&mut self, index: usize, delta: i32) {
-        let module = &mut self.patch.modules[index];
+        let module = &self.patch.modules[index];
         let Some(m) = module_index(module) else {
             return;
         };
@@ -268,13 +366,48 @@ impl Editor {
             Some(at) => (at as i32 + delta).rem_euclid(ids.len() as i32) as usize,
             None => 0,
         };
-        module.effet = catalog::label(m, ids[next]);
-        // Un nouvel effet repart de ses valeurs par défaut.
-        module.reglages = params(module)
-            .iter()
-            .map(|p| (p.name.as_str().into(), number(f64::from(p.default))))
-            .collect();
-        self.dirty = true;
+        self.set_effect(index, m, ids[next]);
+    }
+
+    /// Liste des effets possibles pour le module courant.
+    fn draw_choices(&self, frame: &mut Frame, area: Rect, selected: usize) {
+        let module = &self.patch.modules[self.row - HEADER_ROWS];
+        let Some(m) = module_index(module) else {
+            return;
+        };
+        let current = effect_id(module).map(|(_, id)| id);
+        let named = self
+            .named_module(module)
+            .and_then(effect_id)
+            .map(|(_, id)| id);
+        let rows = catalog::ids(m).into_iter().map(|id| {
+            let effect = catalog::get(m, id);
+            let name = if MODULES[m] == "NS" {
+                format!("SnapTone, emplacement {}", id & 0xFF)
+            } else {
+                effect.map_or_else(|| catalog::label(m, id), |e| e.name.clone())
+            };
+            let origin = effect.map_or("", |e| e.origin.as_str());
+            let mut note = Vec::new();
+            if current == Some(id) {
+                note.push("actuel");
+            }
+            if named == Some(id) {
+                note.push("nommé");
+            }
+            Row::new([name, origin.to_string(), note.join(", ")])
+        });
+        let widths = [
+            Constraint::Length(26),
+            Constraint::Min(20),
+            Constraint::Length(14),
+        ];
+        let table = Table::new(rows, widths)
+            .highlight_symbol("▶ ")
+            .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))
+            .block(Block::bordered().title(format!(" Effets du module {} ", module.module)));
+        let mut state = TableState::new().with_selected(Some(selected));
+        frame.render_stateful_widget(table, area, &mut state);
     }
 
     fn toggle(&mut self) {
@@ -339,16 +472,31 @@ impl Editor {
     }
 
     pub fn help(&self) -> &'static str {
-        if self.input.is_some() {
+        if self.choice.is_some() {
+            "↑↓ PgUp/Dn : choisir  Entrée : valider  Échap : annuler"
+        } else if self.input.is_some() {
             "Entrée : valider  Échap : annuler"
         } else if self.param.is_some() {
             "←→ : valeur (PgUp/Dn : x10)  s : enregistrer  i : vers pédale  Échap : retour"
         } else {
-            "←→ : changer  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  i : pédale"
+            "←→/l : effet  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  i : pédale"
         }
     }
 
+    /// Le même module dans le patch nommé.
+    fn named_module(&self, module: &Module) -> Option<&Module> {
+        self.named
+            .as_ref()?
+            .modules
+            .iter()
+            .find(|n| n.module == module.module)
+    }
+
     pub fn draw(&self, frame: &mut Frame, area: Rect) {
+        if let Some(selected) = self.choice {
+            self.draw_choices(frame, area, selected);
+            return;
+        }
         let mark = if self.dirty { " (modifié)" } else { "" };
         let title = format!(
             " {:02}  {} — {}{mark} ",
@@ -358,33 +506,34 @@ impl Editor {
             match self.param {
                 Some(selected) => {
                     let module = &self.patch.modules[self.row - HEADER_ROWS];
+                    // Avec un autre effet, les réglages ne sont pas comparables.
+                    let named = self.named_module(module);
+                    let same_effect = named.filter(|n| effect_id(n) == effect_id(module));
                     let rows = params(module)
                         .iter()
                         .map(|p| {
-                            let value = module
-                                .reglages
-                                .get(p.name.as_str())
-                                .and_then(Value::as_f64)
-                                .unwrap_or_else(|| f64::from(p.default));
+                            let value = value_of(module, p);
+                            let other = same_effect.map(|n| value_of(n, p).to_string());
+                            let shown = with_named(value.to_string(), other);
                             Row::new([
                                 p.name.clone(),
-                                format!("{} {}", (value * 1000.0).round() / 1000.0, p.unit),
+                                format!("{shown} {}", p.unit),
                                 format!("{} à {}", p.min, p.max),
                             ])
                         })
                         .collect();
+                    let mut title = format!("{} : {}", module.module, effect_name(module));
+                    if let Some(other) = named.filter(|_| same_effect.is_none()) {
+                        title += &format!(" (nommé : {})", effect_name(other));
+                    }
                     (
                         rows,
                         vec![
-                            Constraint::Length(30),
-                            Constraint::Length(12),
+                            Constraint::Length(48),
+                            Constraint::Length(16),
                             Constraint::Min(10),
                         ],
-                        vec![
-                            format!("{} : {}", module.module, effect_name(module)),
-                            "Valeur".into(),
-                            "Bornes".into(),
-                        ],
+                        vec![title, "Valeur".into(), "Bornes".into()],
                         selected,
                     )
                 }
@@ -405,11 +554,14 @@ impl Editor {
                             Modifier::DIM
                         };
                         let text = Style::new().add_modifier(modifier);
+                        let named = self.named_module(m);
                         Row::new([
-                            badge(m),
-                            Cell::from(effect_name(m)).style(text),
-                            Cell::from(m.etat.clone()).style(text),
-                            Cell::from(fs_text(m)).style(text),
+                            badge(m, named.is_some_and(|n| settings_differ(m, n))),
+                            Cell::from(with_named(effect_name(m), named.map(effect_name)))
+                                .style(text),
+                            Cell::from(with_named(m.etat.clone(), named.map(|n| n.etat.clone())))
+                                .style(text),
+                            Cell::from(with_named(fs_text(m), named.map(fs_text))).style(text),
                         ])
                     }));
                     (
@@ -417,8 +569,8 @@ impl Editor {
                         vec![
                             Constraint::Length(6),
                             Constraint::Min(16),
-                            Constraint::Length(5),
-                            Constraint::Length(4),
+                            Constraint::Length(9),
+                            Constraint::Length(9),
                         ],
                         ["Module", "Effet", "État", "FS"].map(String::from).to_vec(),
                         self.row,
@@ -445,6 +597,7 @@ mod tests {
         Editor::new(
             Box::new(Patch::decode(1, &[0; 16], &body).unwrap()),
             "test".into(),
+            Path::new("/nonexistent/patches"),
         )
     }
 
@@ -521,6 +674,56 @@ mod tests {
             .as_f64()
             .unwrap();
         assert_eq!(value, f64::from(first.max));
+    }
+
+    #[test]
+    fn the_name_input_stops_at_ten_characters() {
+        let mut e = editor();
+        e.row = 0;
+        e.key(KeyCode::Enter);
+        for _ in 0..20 {
+            e.key(KeyCode::Char('a'));
+        }
+        e.key(KeyCode::Enter);
+        assert_eq!(e.patch.nom, "a".repeat(NAME_MAX_CHARS));
+    }
+
+    #[test]
+    fn differences_with_the_named_patch_are_shown() {
+        let same = with_named("on".into(), Some("on".into()));
+        assert_eq!(same, "on");
+        assert_eq!(with_named("1".into(), Some("off".into())), "1 (off)");
+        assert_eq!(with_named("on".into(), None), "on");
+    }
+
+    #[test]
+    fn a_changed_parameter_is_detected() {
+        let mut e = editor();
+        select(&mut e, "AMP");
+        let index = e.row - HEADER_ROWS;
+        let named = editor().patch;
+        assert!(!settings_differ(
+            &e.patch.modules[index],
+            &named.modules[index]
+        ));
+        press(&mut e, &[KeyCode::Enter, KeyCode::Right]);
+        assert!(settings_differ(
+            &e.patch.modules[index],
+            &named.modules[index]
+        ));
+    }
+
+    #[test]
+    fn an_effect_is_picked_from_the_list() {
+        let mut e = editor();
+        select(&mut e, "AMP");
+        let index = e.row - HEADER_ROWS;
+        let before = e.patch.modules[index].effet.clone();
+        press(&mut e, &[KeyCode::Char('l'), KeyCode::Enter]);
+        assert!(!e.dirty, "l'effet courant est repris tel quel");
+        press(&mut e, &[KeyCode::Char('l'), KeyCode::Down, KeyCode::Enter]);
+        assert_ne!(e.patch.modules[index].effet, before);
+        assert!(e.patch.encode().is_ok());
     }
 
     #[test]

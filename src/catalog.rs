@@ -8,6 +8,9 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 pub struct Effect {
     pub name: String,
+    /// Matériel simulé.
+    #[serde(default)]
+    pub origin: String,
     #[serde(default)]
     pub params: Vec<Param>,
 }

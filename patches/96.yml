@@ -1,6 +1,6 @@
 numero: 96
-nom: GP-50
-volume: 50
+nom: Duran
+volume: 67
 bpm: 120
 modules:
 - module: NR
@@ -12,10 +12,12 @@ modules:
 - module: PRE
   etat: on
   fs: 1
-  effet: COMP
+  effet: B-Boost
   reglages:
-    Sustain: 24
+    Gain: 20
     VOL: 50
+    Bass: 50
+    Treble: 50
 - module: DST
   etat: off
   fs: off
@@ -60,16 +62,16 @@ modules:
     4kHz: 0
     VOL: 50
 - module: MOD
-  etat: off
+  etat: on
   fs: off
   effet: A-Chorus
   reglages:
-    Depth: 50
+    Depth: 60
     Rate: 0.5
     Tone: 50
     Sync: 0
 - module: DLY
-  etat: off
+  etat: on
   fs: off
   effet: Pure
   reglages:

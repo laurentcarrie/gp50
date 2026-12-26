@@ -2,12 +2,14 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 
 use crate::ops;
-use crate::patch::Patch;
+use crate::patch::{Patch, name_to_string};
+use crate::protocol::{BODY_LEN, NAME_LEN};
 
 /// Nom des emplacements que la pédale n'a jamais personnalisés.
 const DEFAULT_NAME: &str = "GP-50";
@@ -77,6 +79,64 @@ pub fn collect(dir: &Path) -> Result<(usize, Vec<Duplicate>)> {
     Ok((kept.len(), duplicates))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Named {
+    /// Patch sans nom (« GP-50 ») et sans fichier : rien à comparer.
+    Unnamed,
+    /// Patch nommé, mais pas de `named/<nom>.yml`.
+    Missing,
+    Same,
+    /// Fichier différent ou invalide.
+    Differs,
+}
+
+/// Compare le patch `(name, body)` avec `named/<son nom>.yml`.
+pub fn matches_named(dir: &Path, name: &[u8; NAME_LEN], body: &[u8; BODY_LEN]) -> Named {
+    let path = named_dir(dir).join(file_name(&name_to_string(name)));
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return if name_to_string(name) == DEFAULT_NAME {
+                Named::Unnamed
+            } else {
+                Named::Missing
+            };
+        }
+        Err(_) => return Named::Differs,
+    };
+    let same = serde_yaml_ng::from_str::<Patch>(&text)
+        .ok()
+        .and_then(|patch| patch.encode().ok())
+        .is_some_and(|(n, b)| name_to_string(&n) == name_to_string(name) && b == *body);
+    if same { Named::Same } else { Named::Differs }
+}
+
+/// Copie `NN.yml` vers `named/<nom>.yml`. Sans `overwrite`, un fichier existant
+/// au contenu différent n'est pas remplacé et la fonction retourne `None`.
+pub fn save_named(dir: &Path, slot: u8, overwrite: bool) -> Result<Option<PathBuf>> {
+    let patch = ops::load(dir, slot)?;
+    ensure!(
+        patch.nom != DEFAULT_NAME && !patch.nom.is_empty(),
+        "le patch {slot:02} n'a pas de nom propre"
+    );
+    let (name, body) = patch.encode()?;
+    if !overwrite && matches_named(dir, &name, &body) == Named::Differs {
+        return Ok(None);
+    }
+    let named = named_dir(dir);
+    fs::create_dir_all(&named)?;
+    let path = named.join(file_name(&patch.nom));
+    fs::write(&path, serde_yaml_ng::to_string(&patch)?)
+        .with_context(|| format!("écriture de {}", path.display()))?;
+    Ok(Some(path))
+}
+
+/// Le patch de `named/<name>.yml`, s'il existe et se lit.
+pub fn load_named(dir: &Path, name: &str) -> Option<Patch> {
+    let text = fs::read_to_string(named_dir(dir).join(file_name(name))).ok()?;
+    serde_yaml_ng::from_str(&text).ok()
+}
+
 /// Fichiers disponibles dans `named/`, triés par nom.
 pub fn list(dir: &Path) -> Result<Vec<PathBuf>> {
     let named = named_dir(dir);
@@ -139,6 +199,22 @@ mod tests {
         assign(&named_dir(&dir).join("Solo.yml"), &dir, 7).unwrap();
         let assigned = ops::load(&dir, 7).unwrap();
         assert_eq!((assigned.numero, assigned.nom.as_str()), (7, "Solo"));
+        let (name, body) = assigned.encode().unwrap();
+        assert_eq!(matches_named(&dir, &name, &body), Named::Same);
+        let mut other = body;
+        other[300] ^= 1;
+        assert_eq!(matches_named(&dir, &name, &other), Named::Differs);
+        assert_eq!(matches_named(&dir, &[0; NAME_LEN], &body), Named::Missing);
+        let mut unnamed = [0; NAME_LEN];
+        unnamed[..5].copy_from_slice(b"GP-50");
+        assert_eq!(matches_named(&dir, &unnamed, &body), Named::Unnamed);
+        let mut edited = patch(8, "Solo");
+        edited.volume = 12;
+        ops::save(&dir, &edited).unwrap();
+        assert!(save_named(&dir, 8, false).unwrap().is_none());
+        assert!(save_named(&dir, 8, true).unwrap().is_some());
+        ops::save(&dir, &patch(9, "GP-50")).unwrap();
+        assert!(save_named(&dir, 9, true).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 }

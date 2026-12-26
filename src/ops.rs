@@ -9,6 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 
 use crate::device::Device;
 use crate::git;
+use crate::library;
 use crate::patch::{Patch, name_to_string};
 
 const WRITE_ATTEMPTS: u32 = 3;
@@ -19,6 +20,8 @@ pub enum Event {
     Compared {
         slot: u8,
         same: bool,
+        /// Comparaison avec `named/<nom>.yml`.
+        named: library::Named,
     },
     /// État git des fichiers, `None` si le dossier n'est pas suivi.
     Git(Option<git::Marks>),
@@ -58,7 +61,11 @@ fn keeping_selection<T>(
 ) -> Result<T> {
     let initial = dev.current_patch()?;
     let result = action(dev);
-    let restored = dev.select(initial);
+    // Resélectionner le patch actif le rechargerait pour rien.
+    let restored = match dev.current_patch() {
+        Ok(current) if current == initial => Ok(()),
+        _ => dev.select(initial),
+    };
     let value = result?;
     restored?;
     Ok(value)
@@ -83,9 +90,15 @@ pub fn export(
                 slots.len()
             )));
             dev.select(slot)?;
-            let patch = Patch::decode(slot, &names[slot as usize], &dev.body()?)?;
-            save(dir, &patch)?;
-            progress(Event::Compared { slot, same: true });
+            let name = names[slot as usize];
+            let body = dev.body()?;
+            save(dir, &Patch::decode(slot, &name, &body)?)?;
+            let named = library::matches_named(dir, &name, &body);
+            progress(Event::Compared {
+                slot,
+                same: true,
+                named,
+            });
         }
         Ok(format!(
             "{} patch(es) exporté(s) dans {}",
@@ -128,7 +141,7 @@ pub fn verify(
     let mut dev = Device::open()?;
     let names = dev.names()?;
     keeping_selection(&mut dev, |dev| {
-        let (mut different, mut invalid) = (0, Vec::new());
+        let (mut different, mut unlike_named, mut invalid) = (0, 0, Vec::new());
         for (done, &slot) in slots.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(format!("Vérification interrompue après {done} patch(es)"));
@@ -139,24 +152,32 @@ pub fn verify(
                 slots.len()
             )));
             // Un fichier illisible ne doit pas arrêter la vérification.
+            // Le patch actif se lit tel quel : le resélectionner effacerait les
+            // modifications non enregistrées sur la pédale.
+            if dev.current_patch()? != slot {
+                dev.select(slot)?;
+            }
+            let name = names[slot as usize];
+            let body = dev.body()?;
             let same = match load(dir, slot).and_then(|p| p.encode()) {
-                Ok((name, body)) => {
-                    dev.select(slot)?;
-                    name_to_string(&name) == name_to_string(&names[slot as usize])
-                        && dev.body()? == body
-                }
+                Ok((n, b)) => name_to_string(&n) == name_to_string(&name) && b == body,
                 Err(e) => {
                     invalid.push(format!("{slot:02} : {e:#}"));
                     false
                 }
             };
+            let named = library::matches_named(dir, &name, &body);
             different += usize::from(!same);
-            progress(Event::Compared { slot, same });
+            unlike_named += usize::from(named == library::Named::Differs);
+            progress(Event::Compared { slot, same, named });
         }
         let mut report = format!(
             "{} patch(es) vérifié(s), {different} différent(s)",
             slots.len()
         );
+        if unlike_named > 0 {
+            report += &format!(" ; {unlike_named} différent(s) de named/");
+        }
         if unversioned {
             report += " ; dossier non suivi par git";
         }
@@ -211,7 +232,12 @@ pub fn import(
             let old_body = dev.body()?;
             save(&backup, &Patch::decode(slot, &old_name, &old_body)?)?;
             if old_name == *name && old_body == *body {
-                progress(Event::Compared { slot, same: true });
+                let named = library::matches_named(dir, name, body);
+                progress(Event::Compared {
+                    slot,
+                    same: true,
+                    named,
+                });
                 continue;
             }
             // Une trame se perd parfois et la pédale ignore alors l'écriture :
@@ -239,7 +265,12 @@ pub fn import(
                     backup.display()
                 );
             }
-            progress(Event::Compared { slot, same: true });
+            let named = library::matches_named(dir, name, body);
+            progress(Event::Compared {
+                slot,
+                same: true,
+                named,
+            });
         }
         Ok(format!(
             "{} patch(es) importé(s), sauvegarde dans {}",

@@ -11,12 +11,13 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::Result;
 use gp50::device::Device;
 use gp50::git;
-use gp50::library;
+use gp50::library::{self, Named};
 use gp50::ops;
 use gp50::patch::{Patch, name_to_string};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use ratatui::layout::{Constraint, Layout};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 
@@ -25,7 +26,7 @@ use crate::editor::{Editor, Outcome};
 enum Message {
     Names(Vec<String>, u8),
     Progress(String),
-    Compared(u8, bool),
+    Compared(u8, bool, Named),
     Git(Option<git::Marks>),
     Finished(String),
     Detail(Box<Patch>),
@@ -35,6 +36,8 @@ enum Message {
 enum Action {
     Export,
     Import,
+    /// Remplacer un fichier de `named/`.
+    SaveNamed,
 }
 
 fn library_name(path: &Path) -> String {
@@ -50,10 +53,18 @@ fn forward(tx: &Sender<Message>) -> impl FnMut(ops::Event) {
     move |event| {
         let _ = tx.send(match event {
             ops::Event::Status(line) => Message::Progress(line),
-            ops::Event::Compared { slot, same } => Message::Compared(slot, same),
+            ops::Event::Compared { slot, same, named } => Message::Compared(slot, same, named),
             ops::Event::Git(marks) => Message::Git(marks),
         });
     }
+}
+
+/// Résultat de la dernière comparaison d'un patch de la pédale.
+struct Comparison {
+    same: bool,
+    named: Named,
+    /// Date du fichier comparé.
+    date: Option<SystemTime>,
 }
 
 struct App {
@@ -63,9 +74,11 @@ struct App {
     status: String,
     busy: bool,
     quitting: bool,
+    /// Le patch actif reste à vérifier après la première connexion.
+    verify_at_start: bool,
     confirm: Option<(Action, Vec<u8>)>,
     /// Résultat de la comparaison par patch, avec la date du fichier comparé.
-    compared: HashMap<u8, (bool, Option<SystemTime>)>,
+    compared: HashMap<u8, Comparison>,
     /// Choix d'un patch nommé à affecter : fichiers, ligne, emplacement.
     picker: Option<(Vec<PathBuf>, ListState, u8)>,
     /// Patch en cours d'édition.
@@ -112,6 +125,7 @@ impl App {
             let done = match action {
                 Action::Export => ops::export(&dir, &slots, cancel, &mut progress),
                 Action::Import => ops::import(&dir, &slots, cancel, &mut progress),
+                Action::SaveNamed => unreachable!("traité sans la pédale"),
             }?;
             // Les noms ont pu changer sur la pédale.
             if matches!(action, Action::Import) {
@@ -132,14 +146,29 @@ impl App {
         self.spawn(move |tx, cancel| ops::verify(&dir, &slots, cancel, &mut forward(tx)));
     }
 
+    /// Comparaison encore valable : le fichier n'a pas changé depuis.
+    fn comparison(&self, slot: u8) -> Option<&Comparison> {
+        self.compared
+            .get(&slot)
+            .filter(|c| c.date == modified(&ops::file_path(&self.dir, slot)))
+    }
+
     /// Vert : pédale identique au fichier, jaune : différente. Pas de couleur
     /// si le patch n'a pas été comparé ou si le fichier a changé depuis.
     fn color(&self, slot: u8) -> Style {
-        match self.compared.get(&slot) {
-            Some(&(same, date)) if date == modified(&ops::file_path(&self.dir, slot)) => {
-                Style::new().fg(if same { Color::Green } else { Color::Yellow })
-            }
-            _ => Style::new(),
+        match self.comparison(slot) {
+            Some(c) => Style::new().fg(if c.same { Color::Green } else { Color::Yellow }),
+            None => Style::new(),
+        }
+    }
+
+    /// `=` : identique à named/<nom>.yml, `≠` : différent, `?` : pas de fichier.
+    fn named_mark(&self, slot: u8) -> char {
+        match self.comparison(slot).map(|c| c.named) {
+            Some(Named::Same) => '=',
+            Some(Named::Differs) => '≠',
+            Some(Named::Missing) => '?',
+            Some(Named::Unnamed) | None => ' ',
         }
     }
 
@@ -149,7 +178,9 @@ impl App {
         let path = ops::file_path(&self.dir, slot);
         if path.exists() {
             match ops::load(&self.dir, slot) {
-                Ok(patch) => self.editor = Some(Editor::new(Box::new(patch), "fichier".into())),
+                Ok(patch) => {
+                    self.editor = Some(Editor::new(Box::new(patch), "fichier".into(), &self.dir))
+                }
                 Err(e) => self.status = format!("Erreur : {e:#}"),
             }
         } else if !self.busy {
@@ -180,14 +211,14 @@ impl App {
                 editor.saved("fichier".into());
                 self.status = format!("Enregistré : {}", ops::file_path(&self.dir, slot).display());
                 if import && !self.busy {
-                    self.confirm = Some((Action::Import, vec![slot]));
+                    self.start(Action::Import, vec![slot]);
                 }
             }
             Err(e) => self.status = format!("Erreur : {e:#}"),
         }
     }
 
-    /// Demande confirmation avant d'écraser un fichier ou un patch.
+    /// Demande confirmation avant d'écraser des fichiers ou tous les patches.
     fn request(&mut self, action: Action, all: bool) {
         let selected = self.list.selected().unwrap_or(0) as u8;
         let mut slots: Vec<u8> = if all {
@@ -199,12 +230,18 @@ impl App {
         match action {
             Action::Export if !slots.iter().any(|&n| exists(n)) => self.start(action, slots),
             Action::Export => self.confirm = Some((action, slots)),
+            Action::SaveNamed => {}
             Action::Import => {
                 slots.retain(|&n| exists(n));
                 if slots.is_empty() {
                     self.status = "Aucun fichier à importer".into();
                 } else {
-                    self.confirm = Some((action, slots));
+                    // Un seul patch part sans question : il est sauvegardé avant.
+                    if all {
+                        self.confirm = Some((action, slots));
+                    } else {
+                        self.start(action, slots);
+                    }
                 }
             }
         }
@@ -265,11 +302,26 @@ impl App {
         }
     }
 
+    /// Enregistre `NN.yml` dans `named/`, puis met la marque à jour.
+    fn save_named(&mut self, slot: u8, overwrite: bool) {
+        match library::save_named(&self.dir, slot, overwrite) {
+            Ok(Some(path)) => {
+                self.status = format!("Enregistré : {}", path.display());
+                self.verify(vec![slot]);
+            }
+            Ok(None) => self.confirm = Some((Action::SaveNamed, vec![slot])),
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
+    }
+
     /// Retourne false pour quitter.
     fn key(&mut self, code: KeyCode) -> bool {
         if let Some((action, slots)) = self.confirm.take() {
             if matches!(code, KeyCode::Char('o' | 'y')) {
-                self.start(action, slots);
+                match action {
+                    Action::SaveNamed => self.save_named(slots[0], true),
+                    _ => self.start(action, slots),
+                }
             } else {
                 self.status = "Annulé".into();
             }
@@ -320,6 +372,9 @@ impl App {
                 self.verify(vec![self.list.selected().unwrap_or(0).min(99) as u8])
             }
             KeyCode::Char('a') if !self.busy => self.pick(),
+            KeyCode::Char('n') if !self.busy => {
+                self.save_named(self.list.selected().unwrap_or(0).min(99) as u8, false)
+            }
             KeyCode::Char('w') if !self.busy => self.verify((0..100).collect()),
             KeyCode::Char('e') if !self.busy => self.request(Action::Export, false),
             KeyCode::Char('E') if !self.busy => self.request(Action::Export, true),
@@ -346,6 +401,9 @@ impl App {
                 "Écraser {} patch(es) sur la pédale ? Les modifications non enregistrées seront perdues. (o/n)",
                 slots.len()
             ),
+            Some((Action::SaveNamed, _)) => {
+                "Remplacer le patch nommé existant, au contenu différent ? (o/n)".to_string()
+            }
             None => self
                 .editor
                 .as_ref()
@@ -385,7 +443,22 @@ impl App {
                     ""
                 };
                 let mark = self.marks.get(&n).copied().unwrap_or(' ');
-                ListItem::new(format!("{n:02}  {name:<16}  {file:<3} {mark}")).style(self.color(n))
+                // La ligne choisie n'est en fond coloré que sur le nom.
+                let color = self.color(n);
+                let name_style = if self.list.selected() == Some(usize::from(n)) {
+                    color.add_modifier(Modifier::REVERSED)
+                } else {
+                    color
+                };
+                ListItem::new(Line::from(vec![
+                    Span::styled(format!("{n:02}  "), color),
+                    Span::styled(format!("{name:<16}"), name_style),
+                    Span::styled(format!("  {file:<3} {mark} "), color),
+                    match self.named_mark(n) {
+                        '≠' => Span::styled("≠", Style::new().fg(Color::Red)),
+                        other => Span::styled(other.to_string(), color),
+                    },
+                ]))
             })
             .collect();
         let title = format!(
@@ -393,15 +466,13 @@ impl App {
             env!("CARGO_PKG_VERSION"),
             self.dir.display()
         );
-        let list = List::new(items)
-            .block(Block::bordered().title(title))
-            .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+        let list = List::new(items).block(Block::bordered().title(title));
         frame.render_stateful_widget(list, list_area, &mut self.list);
 
         let help = if self.busy {
             "Échap : interrompre   q : interrompre et quitter"
         } else {
-            "Entrée : détail  e/E : export  i/I : import  a : affecter  v/w : vérifier un/tous  r : relire  q : quitter"
+            "Entrée:détail  e/E:export  i/I:import  a:affecter  n:nommer  v/w:vérifier  r:relire  q:quitter"
         };
         frame.render_widget(Paragraph::new(help), help_area);
     }
@@ -419,12 +490,12 @@ impl App {
                     Message::Detail(patch) => {
                         // Ne pas écraser des modifications en cours.
                         if !self.editor.as_ref().is_some_and(|e| e.dirty) {
-                            self.editor = Some(Editor::new(patch, "pédale".into()));
+                            self.editor = Some(Editor::new(patch, "pédale".into(), &self.dir));
                         }
                     }
-                    Message::Compared(slot, same) => {
+                    Message::Compared(slot, same, named) => {
                         let date = modified(&ops::file_path(&self.dir, slot));
-                        self.compared.insert(slot, (same, date));
+                        self.compared.insert(slot, Comparison { same, named, date });
                     }
                     Message::Git(marks) => self.marks = marks.unwrap_or_default(),
                     Message::Progress(line) => self.status = line,
@@ -433,6 +504,12 @@ impl App {
                         self.busy = false;
                         if self.quitting {
                             return Ok(());
+                        }
+                        if let Some(slot) = self.pedal
+                            && std::mem::take(&mut self.verify_at_start)
+                            && ops::file_path(&self.dir, slot).exists()
+                        {
+                            self.verify(vec![slot]);
                         }
                     }
                 }
@@ -464,6 +541,7 @@ pub fn run(dir: PathBuf) -> Result<()> {
         status: String::new(),
         busy: false,
         quitting: false,
+        verify_at_start: true,
         confirm: None,
         editor: None,
         picker: None,
