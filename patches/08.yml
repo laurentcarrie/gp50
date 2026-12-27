@@ -2,6 +2,8 @@ numero: 8
 nom: Big Jazz
 volume: 75
 bpm: 120
+bouton_a: rouge
+bouton_b: vert
 modules:
 - module: NR
   etat: on

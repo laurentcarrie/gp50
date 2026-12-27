@@ -39,6 +39,15 @@ pub fn marks(dir: &Path) -> Option<Marks> {
         .then(|| parse(&String::from_utf8_lossy(&output.stdout)))
 }
 
+/// Contenu du fichier au dernier commit, s'il y figure.
+pub fn committed(dir: &Path, name: &str) -> Option<String> {
+    let output = git(dir, &["show", &format!("HEAD:./{name}")])?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 /// Entrées `XY chemin` séparées par des octets nuls.
 fn parse(status: &str) -> Marks {
     status

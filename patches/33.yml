@@ -2,6 +2,8 @@ numero: 33
 nom: Dizz Gain
 volume: 50
 bpm: 120
+bouton_a: rouge
+bouton_b: vert
 modules:
 - module: NR
   etat: on

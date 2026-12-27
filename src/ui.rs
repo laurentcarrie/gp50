@@ -30,6 +30,8 @@ enum Message {
     Git(Option<git::Marks>),
     Finished(String),
     Detail(Box<Patch>),
+    /// Patch de la pédale, à comparer dans l'éditeur.
+    Pedal(Box<Patch>),
 }
 
 #[derive(Clone, Copy)]
@@ -76,6 +78,8 @@ struct App {
     quitting: bool,
     /// Le patch actif reste à vérifier après la première connexion.
     verify_at_start: bool,
+    /// Patch à rouvrir dans l'éditeur après sa copie depuis la pédale.
+    reload: Option<u8>,
     confirm: Option<(Action, Vec<u8>)>,
     /// Résultat de la comparaison par patch, avec la date du fichier comparé.
     compared: HashMap<u8, Comparison>,
@@ -134,6 +138,26 @@ impl App {
                 let _ = tx.send(Message::Names(names, dev.current_patch()?));
             }
             Ok(done)
+        });
+    }
+
+    /// Lit le patch de la pédale pour le comparer dans l'éditeur, sans changer
+    /// le message affiché.
+    fn compare_with_pedal(&mut self) {
+        if self.busy {
+            return;
+        }
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let slot = editor.patch.numero;
+        if !editor.ask_pedal() {
+            return;
+        }
+        let status = self.status.clone();
+        self.spawn(move |tx, _| {
+            let _ = tx.send(Message::Pedal(Box::new(ops::read(slot)?)));
+            Ok(status)
         });
     }
 
@@ -211,6 +235,7 @@ impl App {
                 editor.saved("fichier".into());
                 self.status = format!("Enregistré : {}", ops::file_path(&self.dir, slot).display());
                 if import && !self.busy {
+                    editor.forget_pedal();
                     self.start(Action::Import, vec![slot]);
                 }
             }
@@ -234,7 +259,7 @@ impl App {
             Action::Import => {
                 slots.retain(|&n| exists(n));
                 if slots.is_empty() {
-                    self.status = "Aucun fichier à importer".into();
+                    self.status = "Aucun fichier à envoyer à la pédale".into();
                 } else {
                     // Un seul patch part sans question : il est sauvegardé avant.
                     if all {
@@ -290,7 +315,7 @@ impl App {
                 let slot = *slot;
                 self.status = match library::assign(&files[at], &self.dir, slot) {
                     Ok(()) => format!(
-                        "{} affecté à {slot:02} dans le fichier ; i pour l'envoyer à la pédale",
+                        "{} affecté à {slot:02} dans le fichier ; i : 💻→🎸",
                         library_name(&files[at])
                     ),
                     Err(e) => format!("Erreur : {e:#}"),
@@ -320,7 +345,12 @@ impl App {
             if matches!(code, KeyCode::Char('o' | 'y')) {
                 match action {
                     Action::SaveNamed => self.save_named(slots[0], true),
-                    _ => self.start(action, slots),
+                    _ => {
+                        if self.editor.is_some() && matches!(action, Action::Export) {
+                            self.reload = slots.first().copied();
+                        }
+                        self.start(action, slots);
+                    }
                 }
             } else {
                 self.status = "Annulé".into();
@@ -345,6 +375,10 @@ impl App {
                 Outcome::Quit => return self.busy,
                 Outcome::Reload if !self.busy => self.read_from_pedal(slot),
                 Outcome::Reload => {}
+                Outcome::Export if !self.busy => {
+                    self.confirm = Some((Action::Export, vec![slot]));
+                }
+                Outcome::Export => {}
                 Outcome::Save { import } => self.save(import),
             }
             return true;
@@ -394,11 +428,11 @@ impl App {
         .areas(frame.area());
         let status = match &self.confirm {
             Some((Action::Export, slots)) => format!(
-                "Exporter {} patch(es) en remplaçant les fichiers existants ? (o/n)",
+                "🎸→💻 Copier {} patch(es) de la pédale vers le laptop, en remplaçant les fichiers ? (o/n)",
                 slots.len()
             ),
             Some((Action::Import, slots)) => format!(
-                "Écraser {} patch(es) sur la pédale ? Les modifications non enregistrées seront perdues. (o/n)",
+                "💻→🎸 Écraser {} patch(es) sur la pédale ? Les modifications non enregistrées seront perdues. (o/n)",
                 slots.len()
             ),
             Some((Action::SaveNamed, _)) => {
@@ -472,7 +506,7 @@ impl App {
         let help = if self.busy {
             "Échap : interrompre   q : interrompre et quitter"
         } else {
-            "Entrée:détail  e/E:export  i/I:import  a:affecter  n:nommer  v/w:vérifier  r:relire  q:quitter"
+            "Entrée:détail  e/E:🎸→💻  i/I:💻→🎸  a:affecter  n:nommer  v/w:vérifier  r:relire  q:quitter"
         };
         frame.render_widget(Paragraph::new(help), help_area);
     }
@@ -493,6 +527,13 @@ impl App {
                             self.editor = Some(Editor::new(patch, "pédale".into(), &self.dir));
                         }
                     }
+                    Message::Pedal(patch) => {
+                        if let Some(editor) = &mut self.editor
+                            && editor.patch.numero == patch.numero
+                        {
+                            editor.set_pedal(patch);
+                        }
+                    }
                     Message::Compared(slot, same, named) => {
                         let date = modified(&ops::file_path(&self.dir, slot));
                         self.compared.insert(slot, Comparison { same, named, date });
@@ -500,8 +541,17 @@ impl App {
                     Message::Git(marks) => self.marks = marks.unwrap_or_default(),
                     Message::Progress(line) => self.status = line,
                     Message::Finished(text) => {
-                        self.status = text;
                         self.busy = false;
+                        // Montrer le fichier qui vient d'être copié de la pédale.
+                        if let Some(slot) = self.reload.take()
+                            && !text.starts_with("Erreur")
+                            && self.editor.is_some()
+                            && let Ok(patch) = ops::load(&self.dir, slot)
+                        {
+                            self.editor =
+                                Some(Editor::new(Box::new(patch), "fichier".into(), &self.dir));
+                        }
+                        self.status = text;
                         if self.quitting {
                             return Ok(());
                         }
@@ -515,6 +565,7 @@ impl App {
                 }
             }
             self.follow_cursor();
+            self.compare_with_pedal();
             terminal.draw(|frame| self.draw(frame))?;
             if event::poll(Duration::from_millis(100))?
                 && let Event::Key(key) = event::read()?
@@ -542,6 +593,7 @@ pub fn run(dir: PathBuf) -> Result<()> {
         busy: false,
         quitting: false,
         verify_at_start: true,
+        reload: None,
         confirm: None,
         editor: None,
         picker: None,

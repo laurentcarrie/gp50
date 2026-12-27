@@ -29,8 +29,8 @@ Press `E` to export the 100 patches into `patches/`.
 |---|---|
 | ↑ ↓ PgUp PgDn Home End | select a patch, on the pedal too |
 | Enter | open the patch editor |
-| `e` / `E` | export the patch / all 100 |
-| `i` / `I` | import the patch (no confirmation) / every file present (asks first) |
+| `e` / `E` | 🎸→💻 copy the patch / all 100 from the pedal to the laptop |
+| `i` / `I` | 💻→🎸 send the patch (no confirmation) / every file present (asks first) to the pedal |
 | `a` | assign a named patch to the selected slot |
 | `n` | save the selected `NN.yml` to `named/<name>.yml` (asks before replacing a different patch) |
 | `v` / `w` | check the selected patch / every patch |
@@ -70,24 +70,33 @@ until saved.
 
 | Key | Action |
 |---|---|
-| ↑ ↓ | select name, volume, BPM or a module |
+| ↑ ↓ | select name, volume, BPM, the footswitches or a module |
 | ← → | change the volume, the BPM or the effect of the module (PgUp/PgDn: by 10) |
 | `l` | list the effects available for the module, with the hardware they model |
-| Space | module on/off |
+| Space | module on/off, or color of the selected footswitch (← → choose A or B) |
 | `f` | footswitch: off, 1, 2 (3 modules per footswitch at most) |
 | Enter | edit the name (10 characters at most), or open the parameters of the module |
 | `s` | save to `NN.yml` |
-| `i` | save, then import to the pedal |
+| `e` | 🎸→💻 copy the patch from the pedal to `NN.yml` (asks first; unsaved edits are lost) |
+| `i` | 💻→🎸 save, then send to the pedal |
 | `p` | reload from the pedal |
 | Esc | back to the list, where the patch is checked again |
 
-Modules have the colors of the pedal screen and are greyed when off (a true color terminal is needed).
+The bottom of the frame shows what the footswitches A (`fs: 1`) and B (`fs: 2`) control, and the state
+loaded with the patch, as in `A : RVB off   B : —`.
+
+Modules have the colors of the pedal screen when they are on or assigned to a footswitch, and are greyed
+otherwise (a true color terminal is needed).
 Changing an effect resets its parameters to their default values. The chain order cannot be changed here;
 reorder `modules` in the file.
 
 ### Parameters
 
 ![Parameters of a module](docs/params.svg)
+
+Each parameter is shown as it is in memory (what you edit), in the file, on the pedal, in the last git
+commit and in the named patch. A value that differs from the one in memory is yellow; if the effect is not
+the same there, its name is shown instead. `—` means there is no such patch.
 
 ### Differences with the named patch
 
@@ -96,8 +105,7 @@ When `named/<patch name>.yml` exists:
 - a module whose effect, on/off or footswitch differs shows the named value in parentheses, as in
   `COMP (COMP4)` or `on (off)`;
 - a `*` after the module name means its effect or one of its parameters differs;
-- the parameter screen shows the named values in parentheses, or the named effect in the title if it is
-  not the same.
+- the parameter screen has a column for it, see above.
 
 ## Named patches
 
@@ -150,6 +158,7 @@ cargo run --release -- -d patches/sauvegardes/<timestamp> import
 | `nom` | patch name, 10 characters at most |
 | `volume` | patch volume, 0 to 100 |
 | `bpm` | tempo |
+| `bouton_a`, `bouton_b` | light of the footswitches A and B: `vert` (off) or `rouge` (on); may be omitted |
 | `modules` | the 10 modules, in signal chain order |
 | `brut` | the original patch data, do not edit |
 

@@ -2,6 +2,8 @@ numero: 91
 nom: POLICE
 volume: 76
 bpm: 121
+bouton_a: vert
+bouton_b: vert
 modules:
 - module: PRE
   etat: off

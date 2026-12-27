@@ -2,6 +2,8 @@ numero: 52
 nom: Solo AC
 volume: 50
 bpm: 120
+bouton_a: rouge
+bouton_b: rouge
 modules:
 - module: NR
   etat: off

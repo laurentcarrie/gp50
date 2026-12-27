@@ -2,6 +2,8 @@ numero: 31
 nom: Red May
 volume: 60
 bpm: 120
+bouton_a: rouge
+bouton_b: vert
 modules:
 - module: NR
   etat: on

@@ -2,6 +2,8 @@ numero: 14
 nom: 70 Britain
 volume: 69
 bpm: 120
+bouton_a: vert
+bouton_b: rouge
 modules:
 - module: NR
   etat: on

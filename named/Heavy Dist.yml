@@ -2,6 +2,8 @@ numero: 4
 nom: Heavy Dist
 volume: 50
 bpm: 120
+bouton_a: rouge
+bouton_b: vert
 modules:
 - module: NR
   etat: on

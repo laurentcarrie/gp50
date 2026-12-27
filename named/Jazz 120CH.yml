@@ -2,6 +2,8 @@ numero: 32
 nom: Jazz 120CH
 volume: 50
 bpm: 120
+bouton_a: rouge
+bouton_b: rouge
 modules:
 - module: NR
   etat: off

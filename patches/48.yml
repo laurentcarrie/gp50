@@ -2,6 +2,8 @@ numero: 48
 nom: Muff Bass
 volume: 36
 bpm: 120
+bouton_a: rouge
+bouton_b: vert
 modules:
 - module: NR
   etat: on

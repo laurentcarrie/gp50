@@ -2,6 +2,8 @@ numero: 89
 nom: GP-50
 volume: 50
 bpm: 120
+bouton_a: vert
+bouton_b: vert
 modules:
 - module: NR
   etat: off

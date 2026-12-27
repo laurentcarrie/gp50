@@ -2,6 +2,8 @@ numero: 51
 nom: STD AC
 volume: 98
 bpm: 120
+bouton_a: vert
+bouton_b: vert
 modules:
 - module: NR
   etat: off

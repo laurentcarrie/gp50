@@ -82,10 +82,10 @@ pub fn export(
     keeping_selection(&mut dev, |dev| {
         for (done, &slot) in slots.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
-                return Ok(format!("Export interrompu après {done} patch(es)"));
+                return Ok(format!("🎸→💻 interrompu après {done} patch(es)"));
             }
             progress(Event::Status(format!(
-                "Export du patch {slot:02} ({}/{})",
+                "🎸→💻 pédale vers laptop : patch {slot:02} ({}/{})",
                 done + 1,
                 slots.len()
             )));
@@ -101,7 +101,7 @@ pub fn export(
             });
         }
         Ok(format!(
-            "{} patch(es) exporté(s) dans {}",
+            "{} patch(es) copié(s) 🎸→💻 dans {}",
             slots.len(),
             dir.display()
         ))
@@ -113,7 +113,9 @@ pub fn read(slot: u8) -> Result<Patch> {
     let mut dev = Device::open()?;
     let names = dev.names()?;
     keeping_selection(&mut dev, |dev| {
-        dev.select(slot)?;
+        if dev.current_patch()? != slot {
+            dev.select(slot)?;
+        }
         Patch::decode(slot, &names[slot as usize], &dev.body()?)
     })
 }
@@ -198,7 +200,7 @@ pub fn import(
 ) -> Result<String> {
     ensure!(
         !slots.is_empty(),
-        "aucun fichier à importer dans {}",
+        "aucun fichier à envoyer à la pédale dans {}",
         dir.display()
     );
     let patches = slots
@@ -219,10 +221,10 @@ pub fn import(
         for (done, (slot, (name, body))) in patches.iter().enumerate() {
             let slot = *slot;
             if cancel.load(Ordering::Relaxed) {
-                return Ok(format!("Import interrompu après {done} patch(es)"));
+                return Ok(format!("💻→🎸 interrompu après {done} patch(es)"));
             }
             progress(Event::Status(format!(
-                "Import du patch {slot:02} ({}/{})",
+                "💻→🎸 laptop vers pédale : patch {slot:02} ({}/{})",
                 done + 1,
                 patches.len()
             )));
@@ -273,7 +275,7 @@ pub fn import(
             });
         }
         Ok(format!(
-            "{} patch(es) importé(s), sauvegarde dans {}",
+            "{} patch(es) envoyé(s) 💻→🎸, sauvegarde dans {}",
             patches.len(),
             backup.display()
         ))

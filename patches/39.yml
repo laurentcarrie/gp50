@@ -2,6 +2,8 @@ numero: 39
 nom: laurent-1
 volume: 50
 bpm: 120
+bouton_a: rouge
+bouton_b: rouge
 modules:
 - module: NR
   etat: on

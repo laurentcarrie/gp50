@@ -2,6 +2,8 @@ numero: 90
 nom: laurent-x
 volume: 76
 bpm: 121
+bouton_a: vert
+bouton_b: rouge
 modules:
 - module: NR
   etat: off

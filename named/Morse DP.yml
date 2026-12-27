@@ -2,6 +2,8 @@ numero: 18
 nom: Morse DP
 volume: 50
 bpm: 120
+bouton_a: rouge
+bouton_b: rouge
 modules:
 - module: NR
   etat: on

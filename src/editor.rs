@@ -4,18 +4,23 @@
 use std::path::{Path, PathBuf};
 
 use gp50::catalog;
+use gp50::git;
 use gp50::library;
+use gp50::ops;
 use gp50::patch::{MODULES, Module, Patch};
 use gp50::protocol::NAME_MAX_CHARS;
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Cell, Row, Table, TableState};
 use serde_yaml_ng::Value;
 
 /// Lignes au-dessus des modules : nom, volume, BPM.
-const HEADER_ROWS: usize = 3;
+const HEADER_ROWS: usize = 4;
+/// Ligne des boutons A et B.
+const BUTTON_ROW: usize = 3;
 /// Limites de la pédale : 3 modules par footswitch.
 const PER_FOOTSWITCH: usize = 3;
 
@@ -38,14 +43,15 @@ fn module_color(module: &str) -> Color {
     Color::Rgb(r, g, b)
 }
 
-/// Étiquette du module : en couleur s'il est allumé, grisée sinon.
+/// Étiquette du module : en couleur s'il est allumé ou affecté à un bouton,
+/// grisée sinon.
 fn badge(module: &Module, starred: bool) -> Cell<'static> {
     let label = if module.module == "NS" {
         "N→S"
     } else {
         &module.module
     };
-    let style = if module.etat == "on" {
+    let style = if module.etat == "on" || module.fs.as_u64().is_some() {
         let text = if module.module == "NR" {
             Color::Black
         } else {
@@ -93,8 +99,12 @@ pub enum Outcome {
     Stay,
     Close,
     Quit,
+    /// Copier le patch de la pédale dans le fichier.
+    Export,
     Reload,
-    Save { import: bool },
+    Save {
+        import: bool,
+    },
 }
 
 pub struct Editor {
@@ -114,6 +124,13 @@ pub struct Editor {
     /// Action en attente de l'abandon des modifications.
     discard: Option<Outcome>,
     message: Option<String>,
+    /// Le même patch dans le fichier et dans le dernier commit.
+    file: Option<Patch>,
+    committed: Option<Patch>,
+    pedal: Option<Box<Patch>>,
+    pedal_asked: bool,
+    /// Bouton choisi sur la ligne des boutons : 0 pour A, 1 pour B.
+    button: usize,
 }
 
 fn module_index(module: &Module) -> Option<usize> {
@@ -159,9 +176,22 @@ fn fs_text(module: &Module) -> String {
     }
 }
 
+/// Le patch tel qu'enregistré : dans le fichier et dans le dernier commit.
+fn stored(dir: &Path, slot: u8) -> (Option<Patch>, Option<Patch>) {
+    let committed = git::committed(dir, &format!("{slot:02}.yml"))
+        .and_then(|text| serde_yaml_ng::from_str(&text).ok());
+    (ops::load(dir, slot).ok(), committed)
+}
+
 impl Editor {
     pub fn new(patch: Box<Patch>, source: String, dir: &Path) -> Self {
+        let (file, committed) = stored(dir, patch.numero);
         Self {
+            file,
+            committed,
+            pedal: None,
+            pedal_asked: false,
+            button: 0,
             named: library::load_named(dir, &patch.nom),
             dir: dir.to_path_buf(),
             patch,
@@ -180,6 +210,81 @@ impl Editor {
         self.dirty = false;
         self.source = source;
         self.named = library::load_named(&self.dir, &self.patch.nom);
+        (self.file, self.committed) = stored(&self.dir, self.patch.numero);
+    }
+
+    /// Vrai une seule fois tant que la valeur de la pédale reste à lire.
+    pub fn ask_pedal(&mut self) -> bool {
+        !std::mem::replace(&mut self.pedal_asked, true)
+    }
+
+    pub fn set_pedal(&mut self, patch: Box<Patch>) {
+        self.pedal = Some(patch);
+    }
+
+    /// La pédale a changé : sa valeur est à relire.
+    pub fn forget_pedal(&mut self) {
+        self.pedal = None;
+        self.pedal_asked = false;
+    }
+
+    /// Titres des colonnes de réglages, avec l'effet du module dans chaque source.
+    fn params_header(&self, module: &Module) -> Row<'static> {
+        let mine = effect_name(module);
+        let mut cells = vec![
+            Cell::from(format!("Module {}\nEffet", module.module)),
+            Cell::from(format!("Mémoire\n{mine}")),
+        ];
+        for (label, source) in self.sources() {
+            let other = source.and_then(|s| s.modules.iter().find(|n| n.module == module.module));
+            let (name, differs) = other.map_or(("—".to_string(), false), |o| {
+                (effect_name(o), effect_id(o) != effect_id(module))
+            });
+            let style = if differs {
+                Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new()
+            };
+            cells.push(Cell::from(Text::from(vec![
+                Line::from(label),
+                Line::styled(name, style),
+            ])));
+        }
+        cells.push(Cell::from("Bornes"));
+        Row::new(cells).height(2)
+    }
+
+    fn sources(&self) -> [(&'static str, Option<&Patch>); 4] {
+        [
+            ("Fichier", self.file.as_ref()),
+            ("Pédale", self.pedal.as_deref()),
+            ("Git", self.committed.as_ref()),
+            ("Named", self.named.as_ref()),
+        ]
+    }
+
+    /// Colonnes Fichier, Pédale, Git et Named d'un réglage, en jaune quand elles
+    /// diffèrent de la valeur en mémoire.
+    fn other_values(&self, module: &Module, p: &catalog::Param) -> [Cell<'static>; 4] {
+        self.sources().map(|(_, source)| {
+            let other = source.and_then(|s| s.modules.iter().find(|n| n.module == module.module));
+            let Some(other) = other else {
+                return Cell::from("—").style(Style::new().add_modifier(Modifier::DIM));
+            };
+            // Un autre effet peut avoir un réglage de même nom.
+            let Some(same) = params(other).iter().find(|o| o.name == p.name) else {
+                return Cell::from("—").style(Style::new().fg(Color::Yellow));
+            };
+            let value = value_of(other, same);
+            let differs = effect_id(other) != effect_id(module) || value != value_of(module, p);
+            let text = value.to_string();
+            let style = if differs {
+                Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new()
+            };
+            Cell::from(text).style(style)
+        })
     }
 
     pub fn key(&mut self, code: KeyCode) -> Outcome {
@@ -203,6 +308,7 @@ impl Editor {
             KeyCode::Char('s') => Outcome::Save { import: false },
             KeyCode::Char('i') => Outcome::Save { import: true },
             KeyCode::Char('p') => self.leave(Outcome::Reload),
+            KeyCode::Char('e') => Outcome::Export,
             KeyCode::Char('q') => self.leave(Outcome::Quit),
             _ => match self.param {
                 Some(param) => self.params_key(code, param),
@@ -347,6 +453,7 @@ impl Editor {
                 self.dirty |= v != self.patch.bpm;
                 self.patch.bpm = v;
             }
+            BUTTON_ROW => self.button = usize::from(delta > 0),
             row => self.change_effect(row - HEADER_ROWS, delta.signum()),
         }
     }
@@ -410,7 +517,72 @@ impl Editor {
         frame.render_stateful_widget(table, area, &mut state);
     }
 
+    /// Couleur du bouton (0 : A, 1 : B), prise dans `brut` si le champ est absent.
+    fn button(patch: &Patch, i: usize) -> Option<String> {
+        let field = [&patch.bouton_a, &patch.bouton_b][i];
+        field.clone().or_else(|| {
+            let (name, body) = patch.encode().ok()?;
+            let decoded = Patch::decode(patch.numero, &name, &body).ok()?;
+            [decoded.bouton_a, decoded.bouton_b][i].clone()
+        })
+    }
+
+    fn toggle_button(&mut self) {
+        let next = match Self::button(&self.patch, self.button).as_deref() {
+            Some("vert") => "rouge",
+            _ => "vert",
+        };
+        let field = match self.button {
+            0 => &mut self.patch.bouton_a,
+            _ => &mut self.patch.bouton_b,
+        };
+        *field = Some(next.into());
+        self.dirty = true;
+    }
+
+    /// Les boutons A et B côte à côte, dessinés de la couleur de leur voyant ;
+    /// celui que la barre d'espace change a un trait épais.
+    fn buttons_row(&self) -> Row<'static> {
+        let mut lines = [Vec::new(), Vec::new(), Vec::new()];
+        for (i, label) in ["A", "B"].into_iter().enumerate() {
+            let color = Self::button(&self.patch, i);
+            let style = match color.as_deref() {
+                Some("vert") => Style::new().fg(Color::Green),
+                Some("rouge") => Style::new().fg(Color::Red),
+                _ => Style::new(),
+            }
+            .add_modifier(Modifier::BOLD);
+            let art = if self.row == BUTTON_ROW && self.button == i {
+                ["┏━━━┓", "┃", "┗━━━┛"]
+            } else {
+                ["╭───╮", "│", "╰───╯"]
+            };
+            let named = self.named.as_ref().and_then(|n| Self::button(n, i));
+            let other = named
+                .filter(|n| Some(n) != color.as_ref())
+                .map_or_else(String::new, |n| format!("({n})"));
+            lines[0].push(Span::styled(art[0], style));
+            lines[1].push(Span::styled(
+                format!("{} {label} {}", art[1], art[1]),
+                style,
+            ));
+            lines[2].push(Span::styled(art[2], style));
+            for (at, line) in lines.iter_mut().enumerate() {
+                let text = if at == 1 { other.as_str() } else { "" };
+                line.push(Span::raw(format!(" {text:<8}")));
+            }
+        }
+        Row::new([
+            Cell::from("\nBout."),
+            Cell::from(Text::from(lines.map(Line::from).to_vec())),
+        ])
+        .height(3)
+    }
+
     fn toggle(&mut self) {
+        if self.row == BUTTON_ROW {
+            self.toggle_button();
+        }
         if let Some(i) = self.row.checked_sub(HEADER_ROWS) {
             let module = &mut self.patch.modules[i];
             module.etat = if module.etat == "on" { "off" } else { "on" }.into();
@@ -477,9 +649,9 @@ impl Editor {
         } else if self.input.is_some() {
             "Entrée : valider  Échap : annuler"
         } else if self.param.is_some() {
-            "←→ : valeur (PgUp/Dn : x10)  s : enregistrer  i : vers pédale  Échap : retour"
+            "←→ : valeur (PgUp/Dn : x10)  s : enreg.  e : 🎸→💻  i : 💻→🎸  Échap : retour"
         } else {
-            "←→/l : effet  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  i : pédale"
+            "←→/l : effet  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  e : 🎸→💻  i : 💻→🎸"
         }
     }
 
@@ -492,6 +664,25 @@ impl Editor {
             .find(|n| n.module == module.module)
     }
 
+    /// État des boutons A et B au chargement du patch, d'après les modules affectés.
+    fn buttons(&self) -> String {
+        let [a, b] = [1, 2].map(|n| {
+            let modules: Vec<String> = self
+                .patch
+                .modules
+                .iter()
+                .filter(|m| m.fs.as_u64() == Some(n))
+                .map(|m| format!("{} {}", m.module, m.etat))
+                .collect();
+            if modules.is_empty() {
+                "—".to_string()
+            } else {
+                modules.join(", ")
+            }
+        });
+        format!(" A : {a}   B : {b} ")
+    }
+
     pub fn draw(&self, frame: &mut Frame, area: Rect) {
         if let Some(selected) = self.choice {
             self.draw_choices(frame, area, selected);
@@ -502,87 +693,87 @@ impl Editor {
             " {:02}  {} — {}{mark} ",
             self.patch.numero, self.patch.nom, self.source
         );
-        let (rows, widths, header, selected): (Vec<Row>, Vec<Constraint>, Vec<String>, usize) =
-            match self.param {
-                Some(selected) => {
-                    let module = &self.patch.modules[self.row - HEADER_ROWS];
-                    // Avec un autre effet, les réglages ne sont pas comparables.
-                    let named = self.named_module(module);
-                    let same_effect = named.filter(|n| effect_id(n) == effect_id(module));
-                    let rows = params(module)
-                        .iter()
-                        .map(|p| {
-                            let value = value_of(module, p);
-                            let other = same_effect.map(|n| value_of(n, p).to_string());
-                            let shown = with_named(value.to_string(), other);
-                            Row::new([
-                                p.name.clone(),
-                                format!("{shown} {}", p.unit),
-                                format!("{} à {}", p.min, p.max),
-                            ])
-                        })
-                        .collect();
-                    let mut title = format!("{} : {}", module.module, effect_name(module));
-                    if let Some(other) = named.filter(|_| same_effect.is_none()) {
-                        title += &format!(" (nommé : {})", effect_name(other));
-                    }
-                    (
-                        rows,
-                        vec![
-                            Constraint::Length(48),
-                            Constraint::Length(16),
-                            Constraint::Min(10),
-                        ],
-                        vec![title, "Valeur".into(), "Bornes".into()],
-                        selected,
-                    )
-                }
-                None => {
-                    let name = match &self.input {
-                        Some(input) => format!("{input}_"),
-                        None => self.patch.nom.clone(),
-                    };
-                    let mut rows = vec![
-                        Row::new(["Nom".to_string(), name]),
-                        Row::new(["Volume".to_string(), self.patch.volume.to_string()]),
-                        Row::new(["BPM".to_string(), self.patch.bpm.to_string()]),
-                    ];
-                    rows.extend(self.patch.modules.iter().map(|m| {
-                        let modifier = if m.etat == "on" {
-                            Modifier::BOLD
-                        } else {
-                            Modifier::DIM
-                        };
-                        let text = Style::new().add_modifier(modifier);
-                        let named = self.named_module(m);
+        let (rows, widths, header, selected): (Vec<Row>, Vec<Constraint>, Row, usize) = match self
+            .param
+        {
+            Some(selected) => {
+                let module = &self.patch.modules[self.row - HEADER_ROWS];
+                let rows = params(module)
+                    .iter()
+                    .map(|p| {
+                        let value = value_of(module, p);
+                        let [file, pedal, committed, named] = self.other_values(module, p);
                         Row::new([
-                            badge(m, named.is_some_and(|n| settings_differ(m, n))),
-                            Cell::from(with_named(effect_name(m), named.map(effect_name)))
-                                .style(text),
-                            Cell::from(with_named(m.etat.clone(), named.map(|n| n.etat.clone())))
-                                .style(text),
-                            Cell::from(with_named(fs_text(m), named.map(fs_text))).style(text),
+                            Cell::from(p.name.clone()),
+                            Cell::from(format!("{value} {}", p.unit)),
+                            file,
+                            pedal,
+                            committed,
+                            named,
+                            Cell::from(format!("{} à {}", p.min, p.max)),
                         ])
-                    }));
-                    (
-                        rows,
-                        vec![
-                            Constraint::Length(6),
-                            Constraint::Min(16),
-                            Constraint::Length(9),
-                            Constraint::Length(9),
-                        ],
-                        ["Module", "Effet", "État", "FS"].map(String::from).to_vec(),
-                        self.row,
-                    )
-                }
-            };
+                    })
+                    .collect();
+                let mut widths = vec![Constraint::Min(14)];
+                widths.extend([Constraint::Length(11); 5]);
+                widths.push(Constraint::Length(9));
+                (rows, widths, self.params_header(module), selected)
+            }
+            None => {
+                let name = match &self.input {
+                    Some(input) => format!("{input}_"),
+                    None => self.patch.nom.clone(),
+                };
+                let mut rows = vec![
+                    Row::new(["Nom".to_string(), name]),
+                    Row::new(["Volume".to_string(), self.patch.volume.to_string()]),
+                    Row::new(["BPM".to_string(), self.patch.bpm.to_string()]),
+                    self.buttons_row(),
+                ];
+                rows.extend(self.patch.modules.iter().map(|m| {
+                    let modifier = if m.etat == "on" {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::DIM
+                    };
+                    let text = Style::new().add_modifier(modifier);
+                    let named = self.named_module(m);
+                    Row::new([
+                        badge(m, named.is_some_and(|n| settings_differ(m, n))),
+                        Cell::from(with_named(effect_name(m), named.map(effect_name))).style(text),
+                        Cell::from(with_named(m.etat.clone(), named.map(|n| n.etat.clone())))
+                            .style(text),
+                        Cell::from(with_named(fs_text(m), named.map(fs_text))).style(text),
+                    ])
+                }));
+                (
+                    rows,
+                    vec![
+                        Constraint::Length(6),
+                        Constraint::Min(16),
+                        Constraint::Length(9),
+                        Constraint::Length(9),
+                    ],
+                    Row::new(["Module", "Effet", "État", "FS"]),
+                    self.row,
+                )
+            }
+        };
+        let mut block = Block::bordered().title(title);
+        if self.param.is_none() {
+            block = block.title_bottom(self.buttons());
+        }
         let table = Table::new(rows, widths)
-            .header(Row::new(header).style(Style::new().add_modifier(Modifier::UNDERLINED)))
+            .header(header.style(Style::new().add_modifier(Modifier::UNDERLINED)))
             // Pas d'inversion vidéo : elle masquerait la couleur des modules.
             .highlight_symbol("▶ ")
-            .row_highlight_style(Style::new().add_modifier(Modifier::UNDERLINED))
-            .block(Block::bordered().title(title));
+            // Le soulignement abîmerait le dessin des boutons.
+            .row_highlight_style(if self.param.is_none() && self.row == BUTTON_ROW {
+                Style::new()
+            } else {
+                Style::new().add_modifier(Modifier::UNDERLINED)
+            })
+            .block(block);
         let mut state = TableState::new().with_selected(Some(selected));
         frame.render_stateful_widget(table, area, &mut state);
     }
@@ -723,6 +914,17 @@ mod tests {
         assert!(!e.dirty, "l'effet courant est repris tel quel");
         press(&mut e, &[KeyCode::Char('l'), KeyCode::Down, KeyCode::Enter]);
         assert_ne!(e.patch.modules[index].effet, before);
+        assert!(e.patch.encode().is_ok());
+    }
+
+    #[test]
+    fn each_button_changes_color_on_its_own() {
+        let mut e = editor();
+        e.row = BUTTON_ROW;
+        let before = [0, 1].map(|i| Editor::button(&e.patch, i));
+        press(&mut e, &[KeyCode::Right, KeyCode::Char(' ')]);
+        assert_eq!(Editor::button(&e.patch, 0), before[0]);
+        assert_ne!(Editor::button(&e.patch, 1), before[1]);
         assert!(e.patch.encode().is_ok());
     }
 

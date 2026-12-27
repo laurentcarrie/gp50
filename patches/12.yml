@@ -2,6 +2,8 @@ numero: 12
 nom: UK Stack
 volume: 42
 bpm: 120
+bouton_a: vert
+bouton_b: vert
 modules:
 - module: NR
   etat: on

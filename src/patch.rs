@@ -14,6 +14,14 @@ pub const MODULES: [&str; 10] = [
     "NR", "PRE", "DST", "AMP", "CAB", "EQ", "MOD", "DLY", "RVB", "NS",
 ];
 
+/// Couleur des voyants des boutons A et B (relevé sur la pédale).
+const BUTTONS_AT: usize = 509;
+const COLORS: [(u8, &str); 2] = [(0x05, "vert"), (0x06, "rouge")];
+
+fn color_name(byte: u8) -> Option<String> {
+    COLORS.iter().find(|c| c.0 == byte).map(|c| c.1.to_string())
+}
+
 const TAG_MODULES_ON: [u8; 4] = [0x01, 0x30, 0x04, 0x00];
 const TAG_ORDER: [u8; 4] = [0x02, 0x30, 0x0A, 0x00];
 const TAG_EFFECTS: [u8; 4] = [0x03, 0x30, 0x28, 0x00];
@@ -29,6 +37,11 @@ pub struct Patch {
     pub nom: String,
     pub volume: u8,
     pub bpm: u32,
+    /// "vert" ou "rouge" ; absent, `brut` est conservé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bouton_a: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bouton_b: Option<String>,
     /// Dans l'ordre de la chaîne.
     pub modules: Vec<Module>,
     pub brut: String,
@@ -120,6 +133,8 @@ impl Patch {
             nom: name_to_string(name),
             volume: body[offset(body, TAG_VOLUME, 1)?],
             bpm: u32_at(body, offset(body, TAG_BPM, 4)?),
+            bouton_a: color_name(body[BUTTONS_AT]),
+            bouton_b: color_name(body[BUTTONS_AT + 1]),
             modules,
             brut: body.iter().map(|b| format!("{b:02x}")).collect(),
         })
@@ -211,6 +226,15 @@ impl Patch {
             }
         }
 
+        for (i, color) in [&self.bouton_a, &self.bouton_b].into_iter().enumerate() {
+            if let Some(color) = color {
+                let (byte, _) = COLORS
+                    .iter()
+                    .find(|c| c.1 == color)
+                    .with_context(|| format!("bouton : « {color} » (vert ou rouge attendu)"))?;
+                body[BUTTONS_AT + i] = *byte;
+            }
+        }
         put_u32(&mut body, on_at, on);
         put_u32(&mut body, fs_at, fs1);
         put_u32(&mut body, fs_at + 4, fs2);
