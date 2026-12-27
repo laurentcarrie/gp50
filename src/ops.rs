@@ -89,7 +89,10 @@ pub fn export(
                 done + 1,
                 slots.len()
             )));
-            dev.select(slot)?;
+            // Ne pas recharger le patch actif : on perdrait ses réglages en cours.
+            if dev.current_patch()? != slot {
+                dev.select(slot)?;
+            }
             let name = names[slot as usize];
             let body = dev.body()?;
             save(dir, &Patch::decode(slot, &name, &body)?)?;
