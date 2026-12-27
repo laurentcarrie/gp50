@@ -36,6 +36,10 @@ Press `E` to export the 100 patches into `patches/`.
 | `v` / `w` | check the selected patch / every patch |
 | `r` | reload from the pedal |
 | `t` | open or close the tuner of the pedal (also in the patch editor) |
+| `d` | start or stop the drum machine of the pedal (also in the patch editor) |
+| `m` / `M` | next / previous drum pattern (the pedal has 10) |
+| `+` / `-` | drum volume up / down by 5 |
+| `1` / `2` | press footswitch A / B on the pedal, without changing patch or saving (also in the patch editor) |
 | Esc | stop after the current patch |
 | `q` | quit |
 
@@ -64,6 +68,10 @@ mark. A patch changed on the pedal afterwards is only detected by checking it ag
 
 ## Patch editor
 
+The buttons are drawn twice: `Défaut` is how the patch is loaded (what you edit), `Pédale` how they are on
+the pedal now. The pedal is read when the patch is opened and after `1`, `2`, `i` or `e`; press `r` to read
+it again after using the footswitches.
+
 ![Patch editor](docs/editor.svg)
 
 The editor opens the local `NN.yml` file if it exists, otherwise it reads the pedal. Edits stay in memory
@@ -86,15 +94,9 @@ until saved.
 The bottom of the frame shows what the footswitches A (`fs: 1`) and B (`fs: 2`) control, and the state
 loaded with the patch, as in `A : RVB off   B : —`.
 
-The `A` and `B` columns show what each module does underfoot. A module assigned to a footswitch has its
-mark in that column only; one with no footswitch that is always on has a blue `ON` mark in both:
-
-| on/off | `fs` | button |
-|---|---|---|
-| off | off | nothing: always off |
-| on | off | blue `ON`: always on |
-| on | 1 or 2 | red, in column A or B |
-| off | 1 or 2 | green, in column A or B |
+In the `A` and `B` columns, a letter means the module is on in one position of that footswitch, and its
+color, green or red, says which one. So a module is active at load when the color of its letter is the one of
+the button drawn above. A module with no footswitch that is always on shows a blue `ON` in both columns.
 
 Modules have the colors of the pedal screen when they are on or assigned to a footswitch, and are greyed
 otherwise (a true color terminal is needed).

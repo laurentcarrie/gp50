@@ -74,7 +74,7 @@ on passe d'un son à l'autre. Une seule couleur ne peut alors pas décrire les d
 |---|---|
 | colonne **État** | ON/OFF du module dans le patch |
 | colonne **FS** | bouton affecté |
-| colonnes **A** / **B** | l'état du module sur ce bouton (rouge si ON, vert si OFF), et **non** la couleur du voyant |
+| colonnes **A** / **B** | la lettre signifie « actif » ; sa couleur dit dans quelle position du bouton |
 | grands boutons **Bout.** | la couleur du voyant enregistrée dans le patch |
 
 L'application ne change jamais la couleur d'elle-même : toutes les combinaisons sont permises.

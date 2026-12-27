@@ -68,32 +68,18 @@ fn badge(module: &Module, starred: bool) -> Cell<'static> {
         .style(style.add_modifier(Modifier::BOLD))
 }
 
-/// Ce que fait le module au pied. Avec A ou B : la lettre du bouton, sur rouge
-/// s'il est allumé et vert s'il est éteint. Sans bouton : « ON » sur bleu s'il
-/// est toujours allumé, rien s'il est toujours éteint.
-fn pedal_button(module: &Module) -> (&'static str, Color) {
-    let on = module.etat == "on";
-    let (label, color) = match module.fs.as_u64() {
-        Some(1) => ("A", if on { Color::Red } else { Color::Green }),
-        Some(2) => ("B", if on { Color::Red } else { Color::Green }),
-        _ if on => ("ON", Color::Blue),
-        _ => ("", Color::Reset),
-    };
-    (label, color)
-}
+/// Les deux positions d'un bouton, désignées par la couleur de son voyant.
+const POSITIONS: [(&str, Color); 2] = [("vert", Color::Green), ("rouge", Color::Red)];
 
-/// Colonne du bouton `column` : la pastille d'un module affecté va dans la
-/// sienne ; sans bouton, « ON » est dans les deux.
-fn button_cell(module: &Module, column: &str) -> Cell<'static> {
-    let (label, color) = pedal_button(module);
-    let style = Style::new().add_modifier(Modifier::BOLD);
-    match label {
-        "ON" => Cell::from(Span::styled("ON ", style.fg(Color::White).bg(color))),
-        _ if label == column => Cell::from(Span::styled(
-            format!(" {label} "),
-            style.fg(Color::White).bg(color),
-        )),
-        _ => Cell::from(""),
+/// État du module quand le bouton `n` (1 : A, 2 : B), enregistré de la couleur
+/// `saved`, montre `color`. Chaque appui inverse ses modules. Un module sans
+/// bouton garde son état ; celui de l'autre bouton n'est pas concerné.
+fn state_at(module: &Module, n: u64, saved: &str, color: &str) -> Option<bool> {
+    let on = module.etat == "on";
+    match module.fs.as_u64() {
+        Some(fs) if fs == n => Some(on == (saved == color)),
+        Some(_) => None,
+        None => Some(on),
     }
 }
 
@@ -132,6 +118,14 @@ pub enum Outcome {
     Export,
     /// Ouvrir ou fermer l'accordeur de la pédale.
     Tuner,
+    /// Lancer ou arrêter la boîte à rythmes.
+    Drum,
+    /// Motif suivant (1) ou précédent (-1) de la boîte à rythmes.
+    DrumPattern(i8),
+    /// Monter (1) ou baisser (-1) son volume.
+    DrumVolume(i8),
+    /// Appuyer sur le bouton A (0) ou B (1) de la pédale.
+    Press(u8),
     Reload,
     Save {
         import: bool,
@@ -341,6 +335,17 @@ impl Editor {
             KeyCode::Char('p') => self.leave(Outcome::Reload),
             KeyCode::Char('e') => Outcome::Export,
             KeyCode::Char('t') => Outcome::Tuner,
+            KeyCode::Char('d') => Outcome::Drum,
+            KeyCode::Char('m') => Outcome::DrumPattern(1),
+            KeyCode::Char('M') => Outcome::DrumPattern(-1),
+            KeyCode::Char('+' | '=') => Outcome::DrumVolume(1),
+            KeyCode::Char('-') => Outcome::DrumVolume(-1),
+            KeyCode::Char('r') => {
+                self.forget_pedal();
+                Outcome::Stay
+            }
+            KeyCode::Char('1') => Outcome::Press(0),
+            KeyCode::Char('2') => Outcome::Press(1),
             KeyCode::Char('q') => self.leave(Outcome::Quit),
             _ => match self.param {
                 Some(param) => self.params_key(code, param),
@@ -559,6 +564,33 @@ impl Editor {
         })
     }
 
+    /// Colonnes A et B d'un module : la lettre signifie « allumé », sa couleur
+    /// dit dans quelle position du bouton. Un module sans bouton et toujours
+    /// allumé a « ON » sur bleu dans les deux.
+    fn position_cells(&self, module: &Module) -> Vec<Cell<'static>> {
+        let style = Style::new().fg(Color::White).add_modifier(Modifier::BOLD);
+        ["A", "B"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| {
+                let n = i as u64 + 1;
+                let saved = Self::button(&self.patch, i).unwrap_or_else(|| "vert".into());
+                let shade = POSITIONS
+                    .into_iter()
+                    .find(|(color, _)| state_at(module, n, &saved, color) == Some(true));
+                let Some((_, shade)) = shade else {
+                    return Cell::from("");
+                };
+                let (text, bg) = if module.fs.as_u64() == Some(n) {
+                    (format!(" {label} "), shade)
+                } else {
+                    ("ON ".to_string(), Color::Blue)
+                };
+                Cell::from(Span::styled(text, style.bg(bg)))
+            })
+            .collect()
+    }
+
     fn toggle_button(&mut self) {
         let next = match Self::button(&self.patch, self.button).as_deref() {
             Some("vert") => "rouge",
@@ -572,43 +604,66 @@ impl Editor {
         self.dirty = true;
     }
 
-    /// Les boutons A et B côte à côte, dessinés de la couleur de leur voyant ;
-    /// celui que la barre d'espace change a un trait épais.
+    /// Les boutons A et B, dessinés de la couleur de leur voyant : à gauche ceux
+    /// du chargement du patch, à droite ceux de la pédale en ce moment. Celui que
+    /// la barre d'espace change a un trait épais.
     fn buttons_row(&self) -> Row<'static> {
         let mut lines = [Vec::new(), Vec::new(), Vec::new()];
-        for (i, label) in ["A", "B"].into_iter().enumerate() {
-            let color = Self::button(&self.patch, i);
-            let style = match color.as_deref() {
-                Some("vert") => Style::new().fg(Color::Green),
-                Some("rouge") => Style::new().fg(Color::Red),
-                _ => Style::new(),
-            }
-            .add_modifier(Modifier::BOLD);
-            let art = if self.row == BUTTON_ROW && self.button == i {
-                ["┏━━━┓", "┃", "┗━━━┛"]
-            } else {
-                ["╭───╮", "│", "╰───╯"]
-            };
-            let named = self.named.as_ref().and_then(|n| Self::button(n, i));
-            let other = named
-                .filter(|n| Some(n) != color.as_ref())
-                .map_or_else(String::new, |n| format!("({n})"));
-            lines[0].push(Span::styled(art[0], style));
-            lines[1].push(Span::styled(
-                format!("{} {label} {}", art[1], art[1]),
-                style,
-            ));
-            lines[2].push(Span::styled(art[2], style));
+        let groups = [
+            ("Défaut", Some(&*self.patch)),
+            ("Pédale", self.pedal.as_deref()),
+        ];
+        for (group, (title, patch)) in groups.into_iter().enumerate() {
             for (at, line) in lines.iter_mut().enumerate() {
-                let text = if at == 1 { other.as_str() } else { "" };
-                line.push(Span::raw(format!(" {text:<8}")));
+                let title = if at == 1 { title } else { "" };
+                line.push(Span::raw(format!("{title:<7}")));
+            }
+            for (i, label) in ["A", "B"].into_iter().enumerate() {
+                let color = patch.and_then(|p| Self::button(p, i));
+                let style = match color.as_deref() {
+                    Some("vert") => Style::new().fg(Color::Green),
+                    Some("rouge") => Style::new().fg(Color::Red),
+                    _ => Style::new().add_modifier(Modifier::DIM),
+                }
+                .add_modifier(Modifier::BOLD);
+                let chosen = group == 0 && self.row == BUTTON_ROW && self.button == i;
+                let art = if chosen {
+                    ["┏━━━┓", "┃", "┗━━━┛"]
+                } else {
+                    ["╭───╮", "│", "╰───╯"]
+                };
+                lines[0].push(Span::styled(art[0], style));
+                lines[1].push(Span::styled(
+                    format!("{} {label} {}", art[1], art[1]),
+                    style,
+                ));
+                lines[2].push(Span::styled(art[2], style));
+                for line in &mut lines {
+                    line.push(Span::raw(" "));
+                }
+            }
+            if group == 0 {
+                for line in &mut lines {
+                    line.push(Span::raw("  "));
+                }
             }
         }
-        Row::new([
-            Cell::from("\nBout."),
-            Cell::from(Text::from(lines.map(Line::from).to_vec())),
-        ])
-        .height(3)
+        // Sous les boutons, les couleurs qui diffèrent dans le patch nommé.
+        let named: Vec<String> = ["A", "B"]
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, label)| {
+                let other = Self::button(self.named.as_ref()?, i)?;
+                (Some(&other) != Self::button(&self.patch, i).as_ref())
+                    .then(|| format!("{label} {other}"))
+            })
+            .collect();
+        let mut lines = lines.map(Line::from).to_vec();
+        if !named.is_empty() {
+            lines.push(Line::from(format!("       nommé : {}", named.join(", "))));
+        }
+        let height = lines.len() as u16;
+        Row::new([Cell::from("\nBout."), Cell::from(Text::from(lines))]).height(height)
     }
 
     fn toggle(&mut self) {
@@ -681,9 +736,9 @@ impl Editor {
         } else if self.input.is_some() {
             "Entrée : valider  Échap : annuler"
         } else if self.param.is_some() {
-            "←→ : valeur (PgUp/Dn : x10)  s : enreg.  e : 🎸→💻  i : 💻→🎸  Échap : retour"
+            "←→ : valeur (PgUp/Dn : x10)  s : enreg.  e : 🎸→💻  i : 💻→🎸  1/2 : A/B  r : relire  d:batterie m/M:motif +/-:volume  Échap"
         } else {
-            "←→/l : effet  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  e : 🎸→💻  i : 💻→🎸"
+            "←→/l:effet Espace:on/off f:FS Entrée:réglages s:enreg. e:🎸→💻 i:💻→🎸 1/2:A/B r:relire d:batterie m/M:motif +/-:volume"
         }
     }
 
@@ -770,15 +825,15 @@ impl Editor {
                     };
                     let text = Style::new().add_modifier(modifier);
                     let named = self.named_module(m);
-                    Row::new([
+                    let mut cells = vec![
                         badge(m, named.is_some_and(|n| settings_differ(m, n))),
                         Cell::from(with_named(effect_name(m), named.map(effect_name))).style(text),
                         Cell::from(with_named(m.etat.clone(), named.map(|n| n.etat.clone())))
                             .style(text),
                         Cell::from(with_named(fs_text(m), named.map(fs_text))).style(text),
-                        button_cell(m, "A"),
-                        button_cell(m, "B"),
-                    ])
+                    ];
+                    cells.extend(self.position_cells(m));
+                    Row::new(cells)
                 }));
                 (
                     rows,
@@ -965,21 +1020,16 @@ mod tests {
     }
 
     #[test]
-    fn module_button_follows_state_and_footswitch() {
+    fn each_button_position_has_its_module_state() {
         let mut module = editor().patch.modules.remove(0);
-        let cases = [
-            ("off", "off".into(), ("", Color::Reset)),
-            ("on", "off".into(), ("ON", Color::Blue)),
-            ("on", 1.into(), ("A", Color::Red)),
-            ("off", 1.into(), ("A", Color::Green)),
-            ("on", 2.into(), ("B", Color::Red)),
-            ("off", 2.into(), ("B", Color::Green)),
-        ];
-        for (etat, fs, expected) in cases {
-            module.etat = etat.into();
-            module.fs = fs;
-            assert_eq!(pedal_button(&module), expected, "{etat}");
-        }
+        module.fs = 1.into();
+        module.etat = "off".into();
+        assert_eq!(state_at(&module, 1, "vert", "vert"), Some(false));
+        assert_eq!(state_at(&module, 1, "vert", "rouge"), Some(true));
+        assert_eq!(state_at(&module, 1, "rouge", "vert"), Some(true));
+        assert_eq!(state_at(&module, 2, "vert", "rouge"), None);
+        module.fs = "off".into();
+        assert_eq!(state_at(&module, 1, "vert", "rouge"), Some(false));
     }
 
     #[test]

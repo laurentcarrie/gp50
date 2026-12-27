@@ -82,6 +82,10 @@ struct App {
     reload: Option<u8>,
     /// Dernier ordre envoyé à l'accordeur : la pédale ne donne pas son état.
     tuner: bool,
+    /// Dernier ordre envoyé à la boîte à rythmes.
+    drum: bool,
+    pattern: Option<u8>,
+    volume: Option<u8>,
     confirm: Option<(Action, Vec<u8>)>,
     /// Résultat de la comparaison par patch, avec la date du fichier comparé.
     compared: HashMap<u8, Comparison>,
@@ -161,6 +165,65 @@ impl App {
             let _ = tx.send(Message::Pedal(Box::new(ops::read(slot)?)));
             Ok(status)
         });
+    }
+
+    /// Actionne un bouton au pied sur le patch actif, sans rien enregistrer.
+    fn press(&mut self, button: u8) {
+        match Device::open().and_then(|mut dev| dev.press(button)) {
+            Ok(()) => {
+                let label = ["A", "B"][usize::from(button.min(1))];
+                self.status = format!("Bouton {label} actionné sur la pédale");
+                // La comparaison ne vaut plus, la pédale a changé.
+                if let Some(slot) = self.pedal {
+                    self.compared.remove(&slot);
+                }
+                if let Some(editor) = &mut self.editor {
+                    editor.forget_pedal();
+                }
+            }
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
+    }
+
+    /// La pédale ne donne pas son motif : on part du premier.
+    fn drum_pattern(&mut self, step: i8) {
+        let next = self
+            .pattern
+            .map_or(0, |p| (p as i8 + step).rem_euclid(10) as u8);
+        match Device::open().and_then(|mut dev| dev.drum_pattern(next)) {
+            Ok(()) => {
+                self.pattern = Some(next);
+                self.status = format!("Batterie : motif {}/10", next + 1);
+            }
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
+    }
+
+    /// Par pas de 5, en partant de 50 faute de connaître celui de la pédale.
+    fn drum_volume(&mut self, step: i8) {
+        let next = (self.volume.unwrap_or(50) as i8 + 5 * step).clamp(0, 100) as u8;
+        match Device::open().and_then(|mut dev| dev.drum_volume(next)) {
+            Ok(()) => {
+                self.volume = Some(next);
+                self.status = format!("Batterie : volume {next}");
+            }
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
+    }
+
+    fn toggle_drum(&mut self) {
+        let on = !self.drum;
+        match Device::open().and_then(|mut dev| dev.drum(on)) {
+            Ok(()) => {
+                self.drum = on;
+                self.status = if on {
+                    "Batterie lancée ; d pour l'arrêter".into()
+                } else {
+                    "Batterie arrêtée".into()
+                };
+            }
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
     }
 
     fn toggle_tuner(&mut self) {
@@ -398,6 +461,14 @@ impl App {
                 Outcome::Export => {}
                 Outcome::Tuner if !self.busy => self.toggle_tuner(),
                 Outcome::Tuner => {}
+                Outcome::Drum if !self.busy => self.toggle_drum(),
+                Outcome::Drum => {}
+                Outcome::DrumPattern(step) if !self.busy => self.drum_pattern(step),
+                Outcome::DrumPattern(_) => {}
+                Outcome::DrumVolume(step) if !self.busy => self.drum_volume(step),
+                Outcome::DrumVolume(_) => {}
+                Outcome::Press(button) if !self.busy => self.press(button),
+                Outcome::Press(_) => {}
                 Outcome::Save { import } => self.save(import),
             }
             return true;
@@ -430,6 +501,13 @@ impl App {
             }
             KeyCode::Char('w') if !self.busy => self.verify((0..100).collect()),
             KeyCode::Char('t') if !self.busy => self.toggle_tuner(),
+            KeyCode::Char('d') if !self.busy => self.toggle_drum(),
+            KeyCode::Char('m') if !self.busy => self.drum_pattern(1),
+            KeyCode::Char('M') if !self.busy => self.drum_pattern(-1),
+            KeyCode::Char('+' | '=') if !self.busy => self.drum_volume(1),
+            KeyCode::Char('-') if !self.busy => self.drum_volume(-1),
+            KeyCode::Char('1') if !self.busy => self.press(0),
+            KeyCode::Char('2') if !self.busy => self.press(1),
             KeyCode::Char('e') if !self.busy => self.request(Action::Export, false),
             KeyCode::Char('E') if !self.busy => self.request(Action::Export, true),
             KeyCode::Char('i') if !self.busy => self.request(Action::Import, false),
@@ -443,7 +521,8 @@ impl App {
         let [list_area, status_area, help_area] = Layout::vertical([
             Constraint::Min(3),
             Constraint::Length(4),
-            Constraint::Length(1),
+            // Deux lignes : l'aide ne tient pas sur une dans un terminal étroit.
+            Constraint::Length(2),
         ])
         .areas(frame.area());
         let status = match &self.confirm {
@@ -473,7 +552,10 @@ impl App {
         );
         if let Some(editor) = &self.editor {
             editor.draw(frame, list_area);
-            frame.render_widget(Paragraph::new(editor.help()), help_area);
+            frame.render_widget(
+                Paragraph::new(editor.help()).wrap(Wrap { trim: true }),
+                help_area,
+            );
             return;
         }
         if let Some((files, state, slot)) = &mut self.picker {
@@ -526,9 +608,9 @@ impl App {
         let help = if self.busy {
             "Échap : interrompre   q : interrompre et quitter"
         } else {
-            "Entrée:détail e/E:🎸→💻 i/I:💻→🎸 a:affecter n:nommer v/w:vérifier r:relire t:accordeur q:quitter"
+            "Entrée:détail e/E:🎸→💻 i/I:💻→🎸 a:affecter n:nommer v/w:vérifier r:relire t:accord 1/2:A/B d:batterie m/M:motif +/-:volume q:quitter"
         };
-        frame.render_widget(Paragraph::new(help), help_area);
+        frame.render_widget(Paragraph::new(help).wrap(Wrap { trim: true }), help_area);
     }
 
     fn run(mut self, terminal: &mut DefaultTerminal) -> Result<()> {
@@ -615,6 +697,9 @@ pub fn run(dir: PathBuf) -> Result<()> {
         verify_at_start: true,
         reload: None,
         tuner: false,
+        drum: false,
+        pattern: None,
+        volume: None,
         confirm: None,
         editor: None,
         picker: None,

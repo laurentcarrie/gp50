@@ -130,6 +130,30 @@ impl Device {
         Ok(names)
     }
 
+    /// Appuie sur le bouton A (0) ou B (1) : CC 69 et 70.
+    pub fn press(&mut self, button: u8) -> Result<()> {
+        self.output.send(&[0xB0, 69 + button.min(1), 127])?;
+        Ok(())
+    }
+
+    /// Lance ou arrête la boîte à rythmes (CC 93).
+    pub fn drum(&mut self, on: bool) -> Result<()> {
+        self.output.send(&[0xB0, 93, if on { 127 } else { 0 }])?;
+        Ok(())
+    }
+
+    /// Motif de la boîte à rythmes, de 0 à 9 (CC 94).
+    pub fn drum_pattern(&mut self, pattern: u8) -> Result<()> {
+        self.output.send(&[0xB0, 94, pattern.min(9)])?;
+        Ok(())
+    }
+
+    /// Volume de la boîte à rythmes, de 0 à 100 (CC 95).
+    pub fn drum_volume(&mut self, volume: u8) -> Result<()> {
+        self.output.send(&[0xB0, 95, volume.min(100)])?;
+        Ok(())
+    }
+
     /// Ouvre ou ferme l'accordeur (CC 58).
     pub fn tuner(&mut self, on: bool) -> Result<()> {
         self.output.send(&[0xB0, 58, if on { 127 } else { 0 }])?;
