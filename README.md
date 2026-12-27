@@ -35,6 +35,7 @@ Press `E` to export the 100 patches into `patches/`.
 | `n` | save the selected `NN.yml` to `named/<name>.yml` (asks before replacing a different patch) |
 | `v` / `w` | check the selected patch / every patch |
 | `r` | reload from the pedal |
+| `t` | open or close the tuner of the pedal (also in the patch editor) |
 | Esc | stop after the current patch |
 | `q` | quit |
 
@@ -84,6 +85,16 @@ until saved.
 
 The bottom of the frame shows what the footswitches A (`fs: 1`) and B (`fs: 2`) control, and the state
 loaded with the patch, as in `A : RVB off   B : —`.
+
+The `A` and `B` columns show what each module does underfoot. A module assigned to a footswitch has its
+mark in that column only; one with no footswitch that is always on has a blue `ON` mark in both:
+
+| on/off | `fs` | button |
+|---|---|---|
+| off | off | nothing: always off |
+| on | off | blue `ON`: always on |
+| on | 1 or 2 | red, in column A or B |
+| off | 1 or 2 | green, in column A or B |
 
 Modules have the colors of the pedal screen when they are on or assigned to a footswitch, and are greyed
 otherwise (a true color terminal is needed).

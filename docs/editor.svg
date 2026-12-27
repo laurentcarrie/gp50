@@ -1,88 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="826" height="394" viewBox="0 0 826 394" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="462" viewBox="0 0 860 462" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14">
 <rect width="100%" height="100%" rx="6" fill="#1e1e1e"/>
-<text x="10.0" y="23" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">┌ 01  Neo Soul — fichier ──────────────────────────────────────────────────────────────────────┐</text>
+<text x="10.0" y="23" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">┌ 01  Neo Soul — fichier ──────────────────────────────────────────────────────────────────────────┐</text>
 <text x="10.0" y="40" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="18.4" y="40" textLength="789.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" text-decoration="underline">  Module Effet                                                             État      FS       </text>
-<text x="808.0" y="40" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="10.0" y="57" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  Nom    Neo Soul                                                                             │</text>
-<text x="10.0" y="74" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  Volume 50                                                                                   │</text>
-<text x="10.0" y="91" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  BPM    120                                                                                  │</text>
-<text x="10.0" y="108" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="95" width="50.4" height="17" fill="#d8d8d8"/>
-<text x="35.2" y="108" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#000000" font-weight="bold"> NR   </text>
-<text x="94.0" y="108" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Gate                                                             </text>
-<text x="648.4" y="108" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
-<text x="732.4" y="108" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
-<text x="808.0" y="108" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="10.0" y="125" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="112" width="50.4" height="17" fill="#9333ea"/>
-<text x="35.2" y="125" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> PRE  </text>
-<text x="94.0" y="125" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">COMP4                                                            </text>
-<text x="648.4" y="125" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
-<text x="732.4" y="125" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
-<text x="808.0" y="125" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="10.0" y="142" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="129" width="50.4" height="17" fill="#e0404d"/>
-<text x="35.2" y="142" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> DST  </text>
-<text x="94.0" y="142" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Green OD                                                         </text>
-<text x="648.4" y="142" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on (off) </text>
-<text x="732.4" y="142" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">1 (off)  </text>
-<text x="808.0" y="142" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="18.4" y="40" textLength="823.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" text-decoration="underline">  Module Effet                                                                 État      FS       </text>
+<text x="841.6" y="40" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="57" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  Nom    Neo Soul                                                                                 │</text>
+<text x="10.0" y="74" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  Volume 50                                                                                       │</text>
+<text x="10.0" y="91" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  BPM    120                                                                                      │</text>
+<text x="10.0" y="108" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│         </text>
+<text x="94.0" y="108" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#cd3131" font-weight="bold">╭───╮</text>
+<text x="211.6" y="108" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#cd3131" font-weight="bold">╭───╮</text>
+<text x="253.6" y="108" textLength="596.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">                                                                      │</text>
+<text x="10.0" y="125" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  Bout.  </text>
+<text x="94.0" y="125" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#cd3131" font-weight="bold">│ A │</text>
+<text x="211.6" y="125" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#cd3131" font-weight="bold">│ B │</text>
+<text x="253.6" y="125" textLength="596.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4"> (vert)                                                               │</text>
+<text x="10.0" y="142" textLength="84.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│         </text>
+<text x="94.0" y="142" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#cd3131" font-weight="bold">╰───╯</text>
+<text x="211.6" y="142" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#cd3131" font-weight="bold">╰───╯</text>
+<text x="253.6" y="142" textLength="596.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">                                                                      │</text>
 <text x="10.0" y="159" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="146" width="50.4" height="17" fill="#4a4a4a"/>
-<text x="35.2" y="159" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#9a9a9a" font-weight="bold"> N→S  </text>
-<text x="94.0" y="159" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">SnapTone, emplacement 0                                          </text>
-<text x="648.4" y="159" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
-<text x="732.4" y="159" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
-<text x="808.0" y="159" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="10.0" y="176" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="18.4" y="176" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" text-decoration="underline">▶ </text>
-<rect x="35.2" y="163" width="50.4" height="17" fill="#e08a1e"/>
-<text x="35.2" y="176" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold" text-decoration="underline"> AMP* </text>
-<text x="94.0" y="176" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold" text-decoration="underline">Dark Twin                                                        </text>
-<text x="648.4" y="176" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold" text-decoration="underline">on       </text>
-<text x="732.4" y="176" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold" text-decoration="underline">off      </text>
-<text x="808.0" y="176" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<rect x="35.2" y="146" width="50.4" height="17" fill="#d8d8d8"/>
+<text x="35.2" y="159" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#000000" font-weight="bold"> NR   </text>
+<text x="94.0" y="159" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Gate                                                                 </text>
+<text x="682.0" y="159" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
+<text x="766.0" y="159" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
+<text x="841.6" y="159" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="176" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
+<rect x="35.2" y="163" width="50.4" height="17" fill="#9333ea"/>
+<text x="35.2" y="176" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> PRE  </text>
+<text x="94.0" y="176" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">COMP4                                                                </text>
+<text x="682.0" y="176" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
+<text x="766.0" y="176" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
+<text x="841.6" y="176" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
 <text x="10.0" y="193" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="180" width="50.4" height="17" fill="#b06a30"/>
-<text x="35.2" y="193" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> CAB  </text>
-<text x="94.0" y="193" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">SUP Star 2x12                                                    </text>
-<text x="648.4" y="193" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
-<text x="732.4" y="193" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
-<text x="808.0" y="193" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<rect x="35.2" y="180" width="50.4" height="17" fill="#e0404d"/>
+<text x="35.2" y="193" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> DST  </text>
+<text x="94.0" y="193" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Green OD                                                             </text>
+<text x="682.0" y="193" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on (off) </text>
+<text x="766.0" y="193" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">1 (off)  </text>
+<text x="841.6" y="193" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
 <text x="10.0" y="210" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="197" width="50.4" height="17" fill="#bd9455"/>
-<text x="35.2" y="210" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> EQ   </text>
-<text x="94.0" y="210" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Guitar EQ 2                                                      </text>
-<text x="648.4" y="210" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
-<text x="732.4" y="210" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
-<text x="808.0" y="210" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="10.0" y="227" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="214" width="50.4" height="17" fill="#4a4a4a"/>
-<text x="35.2" y="227" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#9a9a9a" font-weight="bold"> MOD  </text>
-<text x="94.0" y="227" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">A-Chorus                                                         </text>
-<text x="648.4" y="227" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
-<text x="732.4" y="227" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
-<text x="808.0" y="227" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<rect x="35.2" y="197" width="50.4" height="17" fill="#4a4a4a"/>
+<text x="35.2" y="210" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#9a9a9a" font-weight="bold"> N→S  </text>
+<text x="94.0" y="210" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">SnapTone, emplacement 0                                              </text>
+<text x="682.0" y="210" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
+<text x="766.0" y="210" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
+<text x="841.6" y="210" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="227" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="18.4" y="227" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" text-decoration="underline">▶ </text>
+<rect x="35.2" y="214" width="50.4" height="17" fill="#e08a1e"/>
+<text x="35.2" y="227" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold" text-decoration="underline"> AMP* </text>
+<text x="94.0" y="227" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold" text-decoration="underline">Dark Twin                                                            </text>
+<text x="682.0" y="227" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold" text-decoration="underline">on       </text>
+<text x="766.0" y="227" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold" text-decoration="underline">off      </text>
+<text x="841.6" y="227" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
 <text x="10.0" y="244" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="231" width="50.4" height="17" fill="#e0559a"/>
-<text x="35.2" y="244" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> DLY  </text>
-<text x="94.0" y="244" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Analog                                                           </text>
-<text x="648.4" y="244" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
-<text x="732.4" y="244" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">2        </text>
-<text x="808.0" y="244" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<rect x="35.2" y="231" width="50.4" height="17" fill="#b06a30"/>
+<text x="35.2" y="244" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> CAB  </text>
+<text x="94.0" y="244" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">SUP Star 2x12                                                        </text>
+<text x="682.0" y="244" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
+<text x="766.0" y="244" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
+<text x="841.6" y="244" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
 <text x="10.0" y="261" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
-<rect x="35.2" y="248" width="50.4" height="17" fill="#3f7de0"/>
-<text x="35.2" y="261" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> RVB  </text>
-<text x="94.0" y="261" textLength="546.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">N-Star                                                           </text>
-<text x="648.4" y="261" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
-<text x="732.4" y="261" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">2        </text>
-<text x="808.0" y="261" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
-<text x="10.0" y="278" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│                                                                                              │</text>
-<text x="10.0" y="295" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">└──────────────────────────────────────────────────────────────────────────────────────────────┘</text>
-<text x="10.0" y="312" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">┌──────────────────────────────────────────────────────────────────────────────────────────────┐</text>
-<text x="10.0" y="329" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│12 patch(es) vérifié(s), 1 différent(s) ; 2 différent(s) de named/                            │</text>
-<text x="10.0" y="346" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│                                                                                              │</text>
-<text x="10.0" y="363" textLength="806.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">└──────────────────────────────────────────────────────────────────────────────────────────────┘</text>
-<text x="10.0" y="380" textLength="672.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">←→ : changer  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  i : pédale</text>
+<rect x="35.2" y="248" width="50.4" height="17" fill="#bd9455"/>
+<text x="35.2" y="261" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> EQ   </text>
+<text x="94.0" y="261" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Guitar EQ 2                                                          </text>
+<text x="682.0" y="261" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
+<text x="766.0" y="261" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">off      </text>
+<text x="841.6" y="261" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="278" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
+<rect x="35.2" y="265" width="50.4" height="17" fill="#4a4a4a"/>
+<text x="35.2" y="278" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#9a9a9a" font-weight="bold"> MOD  </text>
+<text x="94.0" y="278" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">A-Chorus                                                             </text>
+<text x="682.0" y="278" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
+<text x="766.0" y="278" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" opacity="0.55">off      </text>
+<text x="841.6" y="278" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="295" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
+<rect x="35.2" y="282" width="50.4" height="17" fill="#e0559a"/>
+<text x="35.2" y="295" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> DLY  </text>
+<text x="94.0" y="295" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">Analog                                                               </text>
+<text x="682.0" y="295" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
+<text x="766.0" y="295" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">2        </text>
+<text x="841.6" y="295" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="312" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│  </text>
+<rect x="35.2" y="299" width="50.4" height="17" fill="#3f7de0"/>
+<text x="35.2" y="312" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#ffffff" font-weight="bold"> RVB  </text>
+<text x="94.0" y="312" textLength="579.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">N-Star                                                               </text>
+<text x="682.0" y="312" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">on       </text>
+<text x="766.0" y="312" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-weight="bold">2        </text>
+<text x="841.6" y="312" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│</text>
+<text x="10.0" y="329" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│                                                                                                  │</text>
+<text x="10.0" y="346" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│                                                                                                  │</text>
+<text x="10.0" y="363" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">└ A : DST on   B : DLY on, RVB on ─────────────────────────────────────────────────────────────────┘</text>
+<text x="10.0" y="380" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">┌──────────────────────────────────────────────────────────────────────────────────────────────────┐</text>
+<text x="10.0" y="397" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│12 patch(es) vérifié(s), 2 différent(s) ; 1 différent(s) de named/                                │</text>
+<text x="10.0" y="414" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">│                                                                                                  │</text>
+<text x="10.0" y="431" textLength="840.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">└──────────────────────────────────────────────────────────────────────────────────────────────────┘</text>
+<text x="10.0" y="448" textLength="621.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">←→/l : effet  Espace : on/off  f : FS  Entrée : réglages  s : enreg.  e : </text>
+<text x="631.6" y="448" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji">🎸</text>
+<text x="648.4" y="448" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">→</text>
+<text x="656.8" y="448" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji">💻</text>
+<text x="673.6" y="448" textLength="50.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">  i : </text>
+<text x="724.0" y="448" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji">💻</text>
+<text x="740.8" y="448" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4">→</text>
+<text x="749.2" y="448" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve" fill="#d4d4d4" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji">🎸</text>
 </svg>

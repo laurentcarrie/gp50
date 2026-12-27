@@ -80,6 +80,8 @@ struct App {
     verify_at_start: bool,
     /// Patch à rouvrir dans l'éditeur après sa copie depuis la pédale.
     reload: Option<u8>,
+    /// Dernier ordre envoyé à l'accordeur : la pédale ne donne pas son état.
+    tuner: bool,
     confirm: Option<(Action, Vec<u8>)>,
     /// Résultat de la comparaison par patch, avec la date du fichier comparé.
     compared: HashMap<u8, Comparison>,
@@ -159,6 +161,21 @@ impl App {
             let _ = tx.send(Message::Pedal(Box::new(ops::read(slot)?)));
             Ok(status)
         });
+    }
+
+    fn toggle_tuner(&mut self) {
+        let on = !self.tuner;
+        match Device::open().and_then(|mut dev| dev.tuner(on)) {
+            Ok(()) => {
+                self.tuner = on;
+                self.status = if on {
+                    "Accordeur ouvert ; t pour le fermer".into()
+                } else {
+                    "Accordeur fermé".into()
+                };
+            }
+            Err(e) => self.status = format!("Erreur : {e:#}"),
+        }
     }
 
     fn verify(&mut self, slots: Vec<u8>) {
@@ -379,6 +396,8 @@ impl App {
                     self.confirm = Some((Action::Export, vec![slot]));
                 }
                 Outcome::Export => {}
+                Outcome::Tuner if !self.busy => self.toggle_tuner(),
+                Outcome::Tuner => {}
                 Outcome::Save { import } => self.save(import),
             }
             return true;
@@ -410,6 +429,7 @@ impl App {
                 self.save_named(self.list.selected().unwrap_or(0).min(99) as u8, false)
             }
             KeyCode::Char('w') if !self.busy => self.verify((0..100).collect()),
+            KeyCode::Char('t') if !self.busy => self.toggle_tuner(),
             KeyCode::Char('e') if !self.busy => self.request(Action::Export, false),
             KeyCode::Char('E') if !self.busy => self.request(Action::Export, true),
             KeyCode::Char('i') if !self.busy => self.request(Action::Import, false),
@@ -506,7 +526,7 @@ impl App {
         let help = if self.busy {
             "Échap : interrompre   q : interrompre et quitter"
         } else {
-            "Entrée:détail  e/E:🎸→💻  i/I:💻→🎸  a:affecter  n:nommer  v/w:vérifier  r:relire  q:quitter"
+            "Entrée:détail e/E:🎸→💻 i/I:💻→🎸 a:affecter n:nommer v/w:vérifier r:relire t:accordeur q:quitter"
         };
         frame.render_widget(Paragraph::new(help), help_area);
     }
@@ -594,6 +614,7 @@ pub fn run(dir: PathBuf) -> Result<()> {
         quitting: false,
         verify_at_start: true,
         reload: None,
+        tuner: false,
         confirm: None,
         editor: None,
         picker: None,

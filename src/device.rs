@@ -130,6 +130,12 @@ impl Device {
         Ok(names)
     }
 
+    /// Ouvre ou ferme l'accordeur (CC 58).
+    pub fn tuner(&mut self, on: bool) -> Result<()> {
+        self.output.send(&[0xB0, 58, if on { 127 } else { 0 }])?;
+        Ok(())
+    }
+
     /// Demande à la pédale de changer de patch, sans attendre.
     pub fn request_select(&mut self, slot: u8) -> Result<()> {
         self.output.send(&[0xB0, 0x00, slot])?;

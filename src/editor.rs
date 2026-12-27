@@ -68,6 +68,35 @@ fn badge(module: &Module, starred: bool) -> Cell<'static> {
         .style(style.add_modifier(Modifier::BOLD))
 }
 
+/// Ce que fait le module au pied. Avec A ou B : la lettre du bouton, sur rouge
+/// s'il est allumé et vert s'il est éteint. Sans bouton : « ON » sur bleu s'il
+/// est toujours allumé, rien s'il est toujours éteint.
+fn pedal_button(module: &Module) -> (&'static str, Color) {
+    let on = module.etat == "on";
+    let (label, color) = match module.fs.as_u64() {
+        Some(1) => ("A", if on { Color::Red } else { Color::Green }),
+        Some(2) => ("B", if on { Color::Red } else { Color::Green }),
+        _ if on => ("ON", Color::Blue),
+        _ => ("", Color::Reset),
+    };
+    (label, color)
+}
+
+/// Colonne du bouton `column` : la pastille d'un module affecté va dans la
+/// sienne ; sans bouton, « ON » est dans les deux.
+fn button_cell(module: &Module, column: &str) -> Cell<'static> {
+    let (label, color) = pedal_button(module);
+    let style = Style::new().add_modifier(Modifier::BOLD);
+    match label {
+        "ON" => Cell::from(Span::styled("ON ", style.fg(Color::White).bg(color))),
+        _ if label == column => Cell::from(Span::styled(
+            format!(" {label} "),
+            style.fg(Color::White).bg(color),
+        )),
+        _ => Cell::from(""),
+    }
+}
+
 /// `value`, suivie de celle du patch nommé entre parenthèses si elle diffère.
 fn with_named(value: String, named: Option<String>) -> String {
     match named {
@@ -101,6 +130,8 @@ pub enum Outcome {
     Quit,
     /// Copier le patch de la pédale dans le fichier.
     Export,
+    /// Ouvrir ou fermer l'accordeur de la pédale.
+    Tuner,
     Reload,
     Save {
         import: bool,
@@ -309,6 +340,7 @@ impl Editor {
             KeyCode::Char('i') => Outcome::Save { import: true },
             KeyCode::Char('p') => self.leave(Outcome::Reload),
             KeyCode::Char('e') => Outcome::Export,
+            KeyCode::Char('t') => Outcome::Tuner,
             KeyCode::Char('q') => self.leave(Outcome::Quit),
             _ => match self.param {
                 Some(param) => self.params_key(code, param),
@@ -744,6 +776,8 @@ impl Editor {
                         Cell::from(with_named(m.etat.clone(), named.map(|n| n.etat.clone())))
                             .style(text),
                         Cell::from(with_named(fs_text(m), named.map(fs_text))).style(text),
+                        button_cell(m, "A"),
+                        button_cell(m, "B"),
                     ])
                 }));
                 (
@@ -753,8 +787,10 @@ impl Editor {
                         Constraint::Min(16),
                         Constraint::Length(9),
                         Constraint::Length(9),
+                        Constraint::Length(3),
+                        Constraint::Length(3),
                     ],
-                    Row::new(["Module", "Effet", "État", "FS"]),
+                    Row::new(["Module", "Effet", "État", "FS", " A", " B"]),
                     self.row,
                 )
             }
@@ -926,6 +962,24 @@ mod tests {
         assert_eq!(Editor::button(&e.patch, 0), before[0]);
         assert_ne!(Editor::button(&e.patch, 1), before[1]);
         assert!(e.patch.encode().is_ok());
+    }
+
+    #[test]
+    fn module_button_follows_state_and_footswitch() {
+        let mut module = editor().patch.modules.remove(0);
+        let cases = [
+            ("off", "off".into(), ("", Color::Reset)),
+            ("on", "off".into(), ("ON", Color::Blue)),
+            ("on", 1.into(), ("A", Color::Red)),
+            ("off", 1.into(), ("A", Color::Green)),
+            ("on", 2.into(), ("B", Color::Red)),
+            ("off", 2.into(), ("B", Color::Green)),
+        ];
+        for (etat, fs, expected) in cases {
+            module.etat = etat.into();
+            module.fs = fs;
+            assert_eq!(pedal_button(&module), expected, "{etat}");
+        }
     }
 
     #[test]
